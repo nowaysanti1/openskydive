@@ -364,6 +364,19 @@ function createControl({ helper, browser = null, confirmed, said, saidYes = () =
       webAt = Date.now();
       return true;
     },
+    // Abre os resultados e passa ao primeiro vídeo, no mesmo separador.
+    async playVideo(url, query) {
+      if (!await this.openSite(url)) return null;
+      const win = { kind: 'web', id: 'web', x: 0, y: 0, process: 'chrome', ...await browser.page('info'), round };
+      const list = await look(win, (l) => findTargets(l, 'video').length > 0);
+      const asks = list.some((e) => /^(rejeitar tudo|reject all|recusar tudo)$/.test(norm(e.name)));
+      const videos = findTargets(list, 'video').filter((e) => /^https:\/\/(www\.)?youtube\.com\/(watch|shorts)/.test(e.url));
+      const v = videos.find((e) => !/[?&]list=/.test(e.url)) || videos[0]; // um vídeo, e não uma lista misturada
+      if (!v) return { text: `Opened YouTube results for ${query} in your own Chrome window, but no video could be read yet.${asks ? ' A cookie notice is showing: ask the user if you should click "Rejeitar tudo".' : ''}`, label: query, action: 'show_search_results' };
+      await web(win, 'go', v.url);
+      webAt = Date.now(); spot = null;
+      return { text: `Opened the first YouTube video for ${query} in your own Chrome window.${asks ? ' YouTube is showing a cookie notice over it: ask the user if you should click "Rejeitar tudo".' : ''}`, label: query, cookies: asks };
+    },
     revoke() { granted.clear(); }, // disse que não
     usedApp() { webAt = 0; }, // abriu um programa: as ordens seguintes são para ele
     // Fim normal de um pedido: os números ficam à espera da escolha.

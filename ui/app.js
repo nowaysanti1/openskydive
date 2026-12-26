@@ -4,6 +4,7 @@ const PROVIDERS = [['groq', 'Groq', 'console.groq.com'], ['openskydive', 'OpenSk
 const nameOf = (id) => PROVIDERS.find((p) => p[0] === id)?.[1] || '';
 
 let config, info, chosen, testing = false;
+let first = true; // primeira vez: só o essencial, sem barra lateral
 let waveColors = ['#8fd0ff', '#ff9147', '#2f4262'];
 let state = 'waiting', micOn = false, loading = null, searching = false;
 
@@ -50,6 +51,9 @@ function renderSetup() {
   const models = config.modelLists[chosen] || [];
   $('opt-model').replaceChildren(...models.map((m) => new Option(m, m, false, m === config.models[chosen])));
   $('opt-model').disabled = !models.length || config.provider !== chosen || (chosen === 'openskydive' && chosenEngine() !== 'groq');
+  $('continue').textContent = t(first ? 'continue' : 'backToTalk');
+  $('setup-title').textContent = first ? 'OpenSkydive' : t('settings');
+  $('setup').classList.toggle('first', first);
   $('opt-voice').value = config.voice;
   $('opt-hearing').value = config.hearing;
   $('opt-size').value = config.localSize;
@@ -64,6 +68,7 @@ function renderSetup() {
   if (document.activeElement !== $('user-name')) $('user-name').value = config.userName;
   $('name-hint').textContent = t('userNameHint');
   renderLook();
+  renderPrefs(); renderSide();
 }
 
 /* ---------- OpenSkydive AI ---------- */
@@ -111,7 +116,6 @@ function renderSkydive() {
 }
 function showLocal(text, kind = '') { $('local-result').textContent = text; $('local-result').className = `result ${kind}`; }
 async function openSkydive() {
-  renderMemory(await sky.memory());
   pc = await sky.pcCheck().catch(() => null);
   if (!pc) { $('pc-values').textContent = t('e_other'); return; }
   // PC à altura e ainda nada escolhido: sugere logo a IA local.
@@ -145,7 +149,7 @@ function renderMemory(facts) {
   $('memory').replaceChildren(...facts.map((f) => {
     const li = document.createElement('li');
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: t('memoryDelete') });
-    b.setAttribute('aria-label', `${t('memoryDelete')}: ${f}`);
+    b.setAttribute('aria-label', `${t('memoryDelete')}: ${f}`); b.dataset.tip = 'tip_memoryDelete';
     b.addEventListener('click', async () => renderMemory(await sky.memory('remove', f)));
     li.append(f, b);
     return li;
@@ -169,7 +173,7 @@ function renderLook() {
   paint(look);
   $('themes').replaceChildren(...Object.entries(THEMES).map(([id, c]) => {
     const b = document.createElement('button');
-    b.type = 'button';
+    b.type = 'button'; b.dataset.tip = 'tip_theme';
     b.style.background = c.background;
     b.style.color = palette(c)['--text'];
     b.setAttribute('aria-pressed', ['main', 'wave', 'background'].every((k) => c[k] === look[k]));
@@ -272,7 +276,7 @@ for (const [id, key] of [['opt-model', 'model'], ['opt-voice', 'voice'], ['opt-h
   $(id).addEventListener('change', (e) => change({ [key]: e.target.value }));
 }
 $('continue').addEventListener('click', async () => {
-  if (config.wakeMode === 'wake' && config.wakeWord === 'custom' && !config.wakeCustom) { $('wake-error').textContent = t('wakeShort'); $('wake-custom').focus(); return; }
+  if (config.wakeMode === 'wake' && config.wakeWord === 'custom' && !config.wakeCustom) { if (!first) openTab('wake'); $('wake-error').textContent = t('wakeShort'); $('wake-custom').focus(); return; }
   if (config.provider !== chosen) config = await sky.settings({ provider: chosen });
   openTalk();
 });
@@ -284,25 +288,37 @@ function welcome() {
   addLine('note', t('empty'));
 }
 async function openTalk() {
-  $('setup').hidden = true; $('talk').hidden = false;
+  if (!config.provider || !config.ready[config.provider]) return openSetup();
+  const already = !$('talk').hidden;
+  stopMicTest(); hideTip();
+  $('setup').hidden = $('plugins').hidden = true; $('talk').hidden = false; $('side').hidden = false;
+  $('open-plugins').removeAttribute('aria-current');
+  if (first) { first = false; openTab('general'); fitSide(); loadChats(); }
   sky.talking(true);
-  translatePage();
-  $('who').textContent = `OpenSkydive com ${nameOf(config.provider)}`.replace(' com ', config.language === 'en' ? ' with ' : ' com ');
+  translatePage(); renderSide();
+  if (already) return;
   if (!$('log').childElementCount) welcome();
   loading = t('loading'); render();
   await setMic(true);
   await sky.warmUp();
   loading = null; render();
 }
-$('open-setup').addEventListener('click', () => {
+function leaveTalk() {
+  if ($('talk').hidden) return;
   sky.stop(); setMic(false); sky.talking(false);
+  $('talk').hidden = true;
+}
+function openSetup() {
+  leaveTalk();
   chosen = config.provider;
   engine = null; showLocal('');
   if (chosen === 'openskydive') openSkydive();
-  $('talk').hidden = true; $('setup').hidden = false;
-  showResult(''); renderSetup(); renderStartup();
-});
-$('new-chat').addEventListener('click', () => { sky.newChat(); $('log').replaceChildren(); reply = null; welcome(); });
+  $('plugins').hidden = true; $('setup').hidden = false;
+  $('open-plugins').removeAttribute('aria-current');
+  tuck(); showResult(''); renderSetup(); renderStartup();
+  const tab = TABS.find((b) => b.getAttribute('aria-selected') === 'true'); if (tab) openTab(tab.dataset.tab);
+}
+$('open-setup').addEventListener('click', openSetup);
 $('type-form').addEventListener('submit', (e) => {
   e.preventDefault();
   if (!$('type').value.trim()) return;
@@ -326,10 +342,10 @@ function render() {
   const busy = ['transcribing', 'thinking', 'speaking'].includes(state);
   const shown = busy ? state : loading ? 'loading' : !micOn ? 'muted' : state;
   $('status').textContent = t(`s_${shown}`);
-  $('substatus').textContent = shown === 'loading' ? loading : searching && state === 'thinking' ? t('searching') : STRINGS.pt[`d_${shown}`] ? t(`d_${shown}`, wakePhrase()) : '';
+  $('substatus').textContent = shown === 'loading' ? loading : searching && state === 'thinking' ? t('searching') : STRINGS.pt[`d_${shown}`] ? t(`d_${shown}`, wakePhrase()).replace('{1}', shortcutText()) : '';
   $('mic').setAttribute('aria-pressed', micOn);
   $('mic').setAttribute('aria-label', t(micOn ? 'micOff' : 'micOn'));
-  $('mic').title = $('mic').getAttribute('aria-label');
+  $('mic').dataset.tip = micOn ? 'micOff' : 'micOn';
 }
 
 sky.onEvent(({ type, data }) => {
@@ -353,28 +369,34 @@ sky.onEvent(({ type, data }) => {
   else if (type === 'loading-ai') { loading = t('loadingAi'); render(); }
   else if (type === 'local-progress') showLocal(t(`local_${data.step}`, data.pct));
   else if (type === 'config') { config = data; if ($('setup').hidden) render(); else renderSetup(); }
-  else if (type === 'toggle-mic') { if (!$('talk').hidden) setMic(!micOn); }
+  else if (type === 'talk-key') { // atalho: ouvir já; se já estava a ouvir, desliga
+    if ($('talk').hidden) return;
+    if (!micOn) setMic(true).then(() => sky.wake()); else if (state === 'waiting') sky.wake(); else setMic(false);
+  } else if (type === 'alarm') chime(3);
+  else if (type === 'announce') { reply = null; addLine('note', data); }
 });
 
 /* ---------- som ---------- */
-let out, outMeter;
+let out, outMeter, outVolume;
 function audioContext() {
   if (!out) {
     out = new AudioContext();
     outMeter = out.createAnalyser(); outMeter.fftSize = 512;
-    outMeter.connect(out.destination);
+    outVolume = out.createGain(); setVolume(config.volume);
+    outMeter.connect(outVolume).connect(out.destination);
   }
   return out;
 }
 
-// Dois toques curtos: "estou a ouvir-te".
-function chime() {
+function setVolume(v) { if (outVolume) outVolume.gain.value = (v / 100) ** 1.6; }
+// Dois toques curtos: "estou a ouvir-te". Um temporizador repete-os.
+function chime(times = 1) {
   const ctx = audioContext();
   ctx.resume();
-  [[660, 0], [990, 0.09]].forEach(([freq, at]) => {
+  for (let i = 0; i < times; i++) [[660, i * 0.5], [990, i * 0.5 + 0.09]].forEach(([freq, at]) => {
     const o = ctx.createOscillator(), g = ctx.createGain(), when = ctx.currentTime + at;
     o.frequency.value = freq;
-    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.08, when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, when + 0.16);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(times > 1 ? 0.2 : 0.08, when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, when + 0.16);
     o.connect(g).connect(ctx.destination); o.start(when); o.stop(when + 0.18);
   });
 }
@@ -382,13 +404,14 @@ function chime() {
 // Toca as frases seguidas, por ordem de chegada.
 const player = {
   gen: 0, chain: Promise.resolve(), source: null,
-  add(bytes) {
+  add({ bytes, rate = 1 }) {
     const gen = this.gen;
     this.chain = this.chain.then(async () => {
       if (gen !== this.gen) return;
       const ctx = audioContext();
       await ctx.resume();
       const copy = new Uint8Array(bytes);
+      if (rate !== 1) return this.stretch(copy, rate);
       const buffer = await ctx.decodeAudioData(copy.buffer);
       if (gen !== this.gen) return;
       await new Promise((done) => {
@@ -397,6 +420,15 @@ const player = {
         this.source = s;
       });
     }).catch((e) => addLine('bad', errorText({ code: 'other', detail: e.message })));
+  },
+  // Vozes da internet: muda a velocidade sem mudar o tom.
+  async stretch(copy, rate) {
+    const url = URL.createObjectURL(new Blob([copy])), el = new Audio(url);
+    const node = audioContext().createMediaElementSource(el);
+    node.connect(outMeter);
+    el.playbackRate = rate; el.preservesPitch = true;
+    try { await new Promise((done, fail) => { this.source = { stop() { el.pause(); done(); } }; el.onended = done; el.onerror = () => fail(new Error('audio')); el.play().catch(fail); }); }
+    finally { node.disconnect(); URL.revokeObjectURL(url); }
   },
   end() { const gen = this.gen; this.chain = this.chain.then(() => { if (gen === this.gen) sky.playbackDone(); }); },
   stop() { this.gen++; try { this.source?.stop(); } catch {} this.source = null; },
@@ -407,10 +439,12 @@ function setMic(on) {
   micQueue = micQueue.then(() => switchMic(on));
   return micQueue;
 }
+// Se o microfone escolhido não estiver ligado, usa o do Windows.
+const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { ...(config.micId ? { deviceId: { ideal: config.micId } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
 async function switchMic(on) {
   if (on && !mic) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const stream = await openMic();
       const ctx = new AudioContext({ sampleRate: 16000 });
       mic = { stream, ctx };
       await ctx.audioWorklet.addModule('mic-worklet.js');
@@ -474,7 +508,8 @@ function draw(now) {
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-(async () => {
+// Só depois de todos os ficheiros da página estarem lidos.
+addEventListener('DOMContentLoaded', async () => {
   info = await sky.init();
   config = info.config;
   chosen = config.provider || 'groq';
@@ -483,4 +518,4 @@ function draw(now) {
   requestAnimationFrame(draw);
   if (config.provider && config.ready[config.provider]) openTalk();
   else { $('setup').hidden = false; renderSetup(); renderStartup(); if (chosen === 'openskydive') openSkydive(); }
-})();
+});

@@ -1,5 +1,5 @@
 'use strict';
-const { clipboard, app, BrowserWindow, ipcMain, safeStorage, session, shell, utilityProcess, globalShortcut, Menu, screen, dialog, nativeImage, systemPreferences } = require('electron');
+const { clipboard, app, BrowserWindow, ipcMain, safeStorage, session, shell, utilityProcess, globalShortcut, Menu, screen, dialog, nativeImage, systemPreferences, Notification } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -17,10 +17,13 @@ const vision = require('./vision');
 const { assess, GB } = require('./pccheck');
 const { providers, ownersOf } = require('./providers');
 const { activePhrase, cleanPhrase } = require('./wake');
+const { Chats, toHistory } = require('./chats');
+const { createPlugins, parsePlugin } = require('./plugins');
+const { GROUPS, LEVELS } = require('./permissions');
+const { LEVELS: MIC_LEVELS } = require('./vad');
 const { mergeAppearance, DEFAULT, ZOOM } = require('./appearance');
 
 const UI = path.join(__dirname, '..', 'ui', 'index.html');
-const SHORTCUT = 'Control+Shift+Space';
 const NUMBERS = path.join(__dirname, '..', 'ui', 'numbers.html');
 const { Browser } = require('./browser');
 const CURSOR = path.join(__dirname, '..', 'ui', 'cursor.html');
@@ -40,6 +43,7 @@ const KEY_PAGES = {
   openai: 'https://platform.openai.com/api-keys',
 };
 
+app.setAppUserModelId('app.openskydive'); // para os avisos do Windows
 if (process.env.OPENSKYDIVE_DATA) app.setPath('userData', process.env.OPENSKYDIVE_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(start).catch((e) => { console.error(e); app.exit(1); });
@@ -50,6 +54,7 @@ app.on('second-instance', () => { if (win) { win.restore(); win.show(); win.focu
 async function start() {
   const config = new Config(app.getPath('userData'), safeStorage);
   const memory = new Memory(app.getPath('userData'), safeStorage);
+  const chats = new Chats(app.getPath('userData'), safeStorage);
   const view = () => ({ ...config.view(), userName: memory.name });
   const helper = new WinHelper();
   const send = (type, data) => { if (win && !win.isDestroyed()) win.webContents.send('event', { type, data }); };
@@ -62,6 +67,7 @@ async function start() {
   };
   const vad = worker('vad', path.join(__dirname, '..', 'assets', 'silero_vad_v5.onnx').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'));
   let vadReady = false;
+  vad.postMessage({ type: 'level', level: config.data.micLevel });
 
   let stt = null, sttId = 0;
   const sttPending = new Map();
@@ -116,17 +122,17 @@ async function start() {
 
   let voices = null;
   async function synthesize(text, lang, signal) {
-    const { voice, provider } = config.data;
+    const { voice, provider, speed } = config.data;
     if (voice === 'auto' && cloud.speak[provider] && !warned.has('voicefallback')) {
-      try { return await cloud.speak[provider]({ ...creds(), text, lang, signal }); }
+      try { return { bytes: await cloud.speak[provider]({ ...creds(), text, lang, voice: config.data.cloudVoices[provider], signal }), rate: speed }; }
       catch (e) { if (signal.aborted) throw e; warnOnce('voicefallback', e.message); }
     }
     voices ||= await helper.call('voices');
-    const pick = voices.find((v) => v.lang === (lang === 'pt' ? 'pt-PT' : 'en-GB')) || voices.find((v) => v.lang.startsWith(lang));
+    const pick = voices.find((v) => v.id === config.data.voiceNames[lang]) || voices.find((v) => v.lang === (lang === 'pt' ? 'pt-PT' : 'en-GB')) || voices.find((v) => v.lang.startsWith(lang));
     if (!pick) warnOnce(`novoice-${lang}`);
     const v = pick || voices[0];
     if (!v) return null;
-    return Buffer.from(await helper.call('tts', { text, voice: v.id, rate: 1.1 }), 'base64');
+    return { bytes: Buffer.from(await helper.call('tts', { text, voice: v.id, rate: Math.round(110 * speed) / 100 }), 'base64'), rate: 1 }; // já vem à velocidade certa
   }
 
   /* ---------- conversa ---------- */
@@ -219,7 +225,17 @@ async function start() {
       return at && { x: Math.round(w.x + at.x * w.w), y: Math.round(w.y + at.y * w.h) };
     },
   };
-  const tools = createTools({ controlDeps, helper, openExternal: (u) => shell.openExternal(u), onAction: (a) => send('action', a), memory,
+  const pluginsChanged = () => send('plugins', tools.plugins.view());
+  // Um temporizador tocou: som, aviso do Windows e voz.
+  const onTimer = (t, late) => {
+    const pt = late ? `Enquanto estive fechado, passou a hora de: ${t.label || 'um temporizador'}.` : t.label ? `Está na hora: ${t.label}.` : 'O temporizador acabou.';
+    const en = late ? `While I was closed, this came due: ${t.label || 'a timer'}.` : t.label ? `It's time: ${t.label}.` : 'The timer is done.';
+    send('alarm');
+    try { if (Notification.isSupported()) new Notification({ title: 'OpenSkydive', body: config.data.language === 'en' ? en : pt, silent: true }).show(); } catch {}
+    convo.announce({ pt, en });
+  };
+  const tools = createTools({ controlDeps, helper, permissions: () => config.data.permissions,
+    makePlugins: (deps) => createPlugins({ ...deps, dir: app.getPath('userData'), safeStorage, config, onTimer, changed: () => pluginsChanged(), chromeOk: () => browser.available }), openExternal: (u) => shell.openExternal(u), onAction: (a) => send('action', a), memory,
     nameChanged: () => send('config', view()),
     announce: (label) => convo.sayNow?.({ pt: `Vou abrir ${label} como administrador. Confirma na janela do Windows.`, en: `I'll open ${label} as administrator. Please confirm in the Windows prompt.` }),
     // Num ajudante à parte: fica à espera da resposta da pessoa, e a voz não pode ficar presa com ele.
@@ -230,11 +246,20 @@ async function start() {
   } });
   const mcp = await startMcp(tools);
   let micOn = false;
+  const chatOf = new WeakMap(); // conversa em curso -> conversa guardada
+  const record = ({ session, line }) => {
+    if (!config.data.saveChats) return;
+    let c = chatOf.get(session);
+    if (!c) { if (line.kind !== 'user') return; chatOf.set(session, c = chats.create()); }
+    try { chats.add(c, line); } catch (e) { return send('error', { code: 'chatsave', detail: e.message }); }
+    send('chats', { current: convo.session === session ? c.id : null });
+  };
   const convo = new Conversation({
     settings: () => ({ language: config.data.language, wake: wakePhrase(), name: memory.name, chat: creds() }),
     provider: () => providers[config.data.provider],
     tools, mcp: mcp.config, transcribe, synthesize, detectWake,
     emit: (type, data) => {
+      if (type === 'record') return record(data);
       if (type === 'state') { vad.postMessage({ type: 'guard', on: data === 'speaking' }); sendOverlay({ state: data }); sendCursor({ thinking: data === 'thinking' }); updateOverlay(); }
       send(type, data);
     },
@@ -254,6 +279,83 @@ async function start() {
   const on = (name, fn) => ipcMain.on(name, (e, ...a) => { if (fromUi(e)) fn(...a); });
 
   let shortcutOk = false;
+  function setShortcut(keys) {
+    if (shortcutOk) globalShortcut.unregister(config.data.shortcut);
+    try { shortcutOk = globalShortcut.register(keys, () => send('talk-key')); } catch { shortcutOk = false; }
+    return shortcutOk;
+  }
+  handle('shortcut', (keys) => {
+    // Só com Ctrl ou Alt, ou uma tecla F, para não roubar teclas normais.
+    if (typeof keys !== 'string' || !/^((Control|Alt|Shift)\+)*([A-Z0-9]|Space|F([1-9]|1\d|2[0-4]))$/.test(keys) || !/Control|Alt|(^|\+)F\d/.test(keys)) return { ok: false, code: 'badkeys' };
+    const old = config.data.shortcut;
+    if (!setShortcut(keys)) { setShortcut(old); return { ok: false, code: 'takenkeys' }; }
+    config.update({ shortcut: keys });
+    return { ok: true, config: view() };
+  });
+  handle('voices', async () => ({ windows: (voices ||= await helper.call('voices')).map(({ id, name, lang }) => ({ id, name, lang })), cloud: cloud.VOICES[config.data.provider] || [] }));
+  handle('try-voice', (lang) => synthesize(lang === 'en' ? "Hi, this is how I sound." : 'Olá, é assim que eu falo.', lang === 'en' ? 'en' : 'pt', AbortSignal.timeout(20_000)));
+
+  /* ---------- conversas guardadas ---------- */
+  const EN = () => config.data.language === 'en';
+  const ask = async (message, detail, yes) => (await dialog.showMessageBox(win, { type: 'warning', title: 'OpenSkydive', message, detail, buttons: [yes, EN() ? 'Cancel' : 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true })).response === 0;
+  const currentChat = () => (convo.session ? chatOf.get(convo.session)?.id || null : null);
+  handle('chats', (query) => ({ list: chats.list(query || ''), current: currentChat() }));
+  handle('chat-open', (id) => {
+    const c = chats.get(id);
+    if (!c) return null;
+    const session = {};
+    chatOf.set(session, c);
+    convo.reset(toHistory(c), session);
+    return { id, lines: c.lines };
+  });
+  handle('chat-remove', async (id) => {
+    const c = chats.get(id);
+    if (!c || !await ask(EN() ? `Delete “${c.title}”?` : `Apagar “${c.title}”?`, EN() ? 'This cannot be undone.' : 'Não dá para voltar atrás.', EN() ? 'Delete' : 'Apagar')) return false;
+    const mine = currentChat() === id;
+    chats.remove(id);
+    if (mine) convo.reset();
+    return { ok: true, mine };
+  });
+  handle('chats-clear', async () => {
+    const n = chats.list().length;
+    if (!n || !await ask(EN() ? `Delete all ${n} conversations?` : `Apagar todas as conversas (${n})?`, EN() ? 'This cannot be undone.' : 'Não dá para voltar atrás.', EN() ? 'Delete all' : 'Apagar tudo')) return false;
+    chats.clear(); convo.reset();
+    return true;
+  });
+  handle('chats-export', async () => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: `OpenSkydive ${new Date().toISOString().slice(0, 10)}.txt`, filters: [{ name: 'Texto', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    try { fs.writeFileSync(r.filePath, `\ufeff${chats.exportText(config.data.language)}`); return { ok: true, file: path.basename(r.filePath) }; } catch (e) { return { ok: false, detail: e.message }; }
+  });
+
+  /* ---------- plugins ---------- */
+  const plugins = tools.plugins;
+  handle('plugins', () => plugins.view());
+  handle('plugin-toggle', async (id, value) => { await plugins.toggle(String(id), value === true); return plugins.view(); });
+  handle('plugin-test', (id) => plugins.test(String(id), config.data.language));
+  handle('plugin-ask', (id, v) => { plugins.setAsk(String(id), v); return plugins.view(); });
+  handle('plugin-add', async (form) => {
+    const p = parsePlugin(form || {});
+    if (!p.ok) return p;
+    const command = p.kind === 'command';
+    const detail = EN()
+      ? `${command ? 'This runs the following command on your PC, now and every time OpenSkydive opens:' : 'Your requests to this plugin are sent to this address:'}\n\n${p.target}\n\n${command ? 'It can read and change your files and use the internet. ' : ''}Only add plugins from people you trust. OpenSkydive cannot check what they do.`
+      : `${command ? 'Isto corre o comando seguinte no teu PC, agora e sempre que o OpenSkydive abrir:' : 'Os pedidos a este plugin são enviados para este endereço:'}\n\n${p.target}\n\n${command ? 'Pode ler e mudar os teus ficheiros e usar a internet. ' : ''}Adiciona só plugins de quem confias. O OpenSkydive não consegue verificar o que eles fazem.`;
+    if (!await ask(EN() ? `Add the plugin “${p.name}”?` : `Adicionar o plugin “${p.name}”?`, detail, EN() ? 'I trust it, add' : 'Confio, adicionar')) return { code: 'canceled' };
+    const id = plugins.add(p);
+    return { ok: true, id, result: await plugins.test(id, config.data.language), view: plugins.view() };
+  });
+  handle('plugin-remove', async (id) => {
+    const m = config.data.mcp.find((x) => x.id === id);
+    if (m && await ask(EN() ? `Remove the plugin “${m.name}”?` : `Tirar o plugin “${m.name}”?`, EN() ? 'OpenSkydive stops using it.' : 'O OpenSkydive deixa de o usar.', EN() ? 'Remove' : 'Tirar')) plugins.remove(id);
+    return plugins.view();
+  });
+  handle('note-remove', async (id) => {
+    const n = plugins.view().notes.find((x) => x.id === id);
+    if (n && await ask(EN() ? 'Delete this note?' : 'Apagar esta nota?', n.text.slice(0, 300), EN() ? 'Delete' : 'Apagar')) plugins.removeNote(id);
+    return plugins.view();
+  });
+  handle('timer-cancel', (id) => { plugins.cancelTimer(String(id)); return plugins.view(); });
   // Lê sempre do Windows: também pode ser desligado no Gestor de Tarefas.
   const startupState = () => {
     if (!app.isPackaged) return null;
@@ -308,9 +410,10 @@ async function start() {
   handle('memory', (action, fact) => {
     if (action === 'clear') { memory.clear(); send('config', view()); }
     else if (action === 'remove') memory.forget(String(fact));
+    else if (action === 'add' && memory.add(fact) === null) return null;
     return memory.facts;
   });
-  handle('init', () => ({ config: view(), vadReady, shortcut: shortcutOk, claudeCode: !!providers.claudecode.findClaude() }));
+  handle('init', () => ({ config: view(), vadReady, shortcut: shortcutOk, groups: Object.keys(GROUPS), claudeCode: !!providers.claudecode.findClaude() }));
   handle('test-key', async (provider, key) => {
     if (!Object.hasOwn(providers, provider)) throw new Error('provider');
     const k = String(key || '').trim() || config.key(provider);
@@ -327,7 +430,7 @@ async function start() {
   handle('forget-key', (provider) => { config.forget(provider); return view(); });
   handle('settings', (patch) => {
     const allowed = { language: ['pt', 'en', 'auto'], voice: ['auto', 'windows'], hearing: ['auto', 'local'], localSize: ['accurate', 'fast'],
-      wakeMode: ['wake', 'always'], wakeWord: ['jarvis', 'skydive', 'openskydive', 'custom'], wakeLevel: ['low', 'normal', 'high'], overlay: [true, false], screenImage: [true, false] };
+      wakeMode: ['wake', 'always'], wakeWord: ['jarvis', 'skydive', 'openskydive', 'custom'], wakeLevel: ['low', 'normal', 'high'], overlay: [true, false], screenImage: [true, false], saveChats: [true, false], sidebar: [true, false], micLevel: Object.keys(MIC_LEVELS) };
     for (const [k, v] of Object.entries(patch)) {
       if (allowed[k]?.includes(v)) config.data[k] = v;
       else if (k === 'provider' && Object.hasOwn(providers, v) && config.isReady(v)) config.data.provider = v;
@@ -338,10 +441,17 @@ async function start() {
         if (Object.hasOwn(ollama.MODELS, v?.model)) s.model = v.model;
         if (typeof v?.offline === 'boolean') s.offline = v.offline;
       }
+      else if (k === 'speed' && v >= 0.7 && v <= 1.6) config.data.speed = Math.round(v * 20) / 20;
+      else if (k === 'volume' && v >= 0 && v <= 100) config.data.volume = Math.round(v);
+      else if (k === 'micId' && typeof v === 'string' && v.length < 200) config.data.micId = v;
+      else if (k === 'voiceNames') { for (const l of ['pt', 'en']) if (v?.[l] === '' || voices?.some((x) => x.id === v?.[l])) config.data.voiceNames[l] = v[l]; }
+      else if (k === 'cloudVoice' && cloud.VOICES[config.data.provider]?.includes(v)) config.data.cloudVoices[config.data.provider] = v;
+      else if (k === 'permissions') { for (const [g, l] of Object.entries(v || {})) if (Object.hasOwn(GROUPS, g) && LEVELS.includes(l)) config.data.permissions[g] = l; }
       else if (k === 'wakeCustom') config.data.wakeCustom = cleanPhrase(v) || config.data.wakeCustom;
       else if (k === 'appearance') { config.data.appearance = mergeAppearance(config.data.appearance, v || {}); applyAppearance(); }
     }
     config.save();
+    if ('micLevel' in patch) vad.postMessage({ type: 'level', level: config.data.micLevel });
     sendOverlay({ language: config.data.language });
     updateOverlay();
     if ('provider' in patch) warned.clear();
@@ -374,6 +484,7 @@ async function start() {
   on('stop', () => { convo.interrupt(); convo.rest(); });
   on('talking', (v) => { inTalk = !!v; updateOverlay(); });
   on('new-chat', () => convo.reset());
+  on('wake', () => { if (micOn) convo.wake(); });
   on('playback-done', () => convo.onPlaybackDone());
 
   /* ---------- aparência ---------- */
@@ -460,13 +571,14 @@ async function start() {
   const ready = config.data.provider && config.isReady(config.data.provider);
   // Ao iniciar com o Windows fica minimizada, já à espera de ser chamada.
   win.once('ready-to-show', () => (startedHidden && ready ? win.minimize() : win.show()));
-  shortcutOk = globalShortcut.register(SHORTCUT, () => send('toggle-mic'));
+  setShortcut(config.data.shortcut);
   for (const ev of ['focus', 'blur', 'minimize', 'restore', 'show']) win.on(ev, () => setImmediate(updateOverlay));
   win.on('closed', () => { for (const o of [overlay, numbersWin, cursorWin]) if (o && !o.isDestroyed()) o.destroy(); });
   await win.loadFile(UI);
   applyAppearance();
   await createOverlay();
+  tools.plugins.start();
 
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); convo.interrupt(); helper.stop(); mcp.close(); browser.close(); controlHelper.stop(); preparing?.abort(); ollama.stop(); vad.kill(); stt?.kill(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); convo.interrupt(); plugins.stop(); helper.stop(); mcp.close(); browser.close(); controlHelper.stop(); preparing?.abort(); ollama.stop(); vad.kill(); stt?.kill(); });
 }

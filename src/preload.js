@@ -8,5 +8,8 @@ contextBridge.exposeInMainWorld('sky', {
   pcCheck: invoke('pc-check'), prepareLocal: invoke('prepare-local'), cancelLocal: invoke('cancel-local'), memory: invoke('memory'), userName: invoke('user-name'),
   startup: invoke('startup'), background: invoke('background'), pickBackground: invoke('pick-background'), removeBackground: invoke('remove-background'), resetAppearance: invoke('reset-appearance'),
   mic: send('mic'), frame: send('frame'), text: send('text'), stop: send('stop'), talking: send('talking'), newChat: send('new-chat'), playbackDone: send('playback-done'),
+  shortcut: invoke('shortcut'), voices: invoke('voices'), tryVoice: invoke('try-voice'), wake: send('wake'),
+  chats: invoke('chats'), openChat: invoke('chat-open'), removeChat: invoke('chat-remove'), clearChats: invoke('chats-clear'), exportChats: invoke('chats-export'),
+  plugins: invoke('plugins'), togglePlugin: invoke('plugin-toggle'), testPlugin: invoke('plugin-test'), askPlugin: invoke('plugin-ask'), addPlugin: invoke('plugin-add'), removePlugin: invoke('plugin-remove'), removeNote: invoke('note-remove'), cancelTimer: invoke('timer-cancel'),
   onEvent: (fn) => ipcRenderer.on('event', (e, m) => fn(m)),
 });

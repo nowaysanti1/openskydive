@@ -17,6 +17,7 @@ function startVad() {
     queue = queue.then(async (vad) => {
       if (data.type === 'frame') seg.push(data.frame, await vad.run(data.frame));
       else if (data.type === 'guard') seg.guarded = data.on;
+      else if (data.type === 'level') seg.level = data.level;
       else if (data.type === 'reset') { seg.reset(); vad.reset(); }
       return vad;
     });

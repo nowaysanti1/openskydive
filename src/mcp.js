@@ -3,12 +3,13 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 
 // Servidor MCP mínimo, só em 127.0.0.1 e com senha aleatória, para o Claude Code usar as ações da app.
-function startMcp({ definitions, runTool }) {
+function startMcp(tools) {
+  const { runTool } = tools;
   const token = crypto.randomBytes(24).toString('hex');
   const handle = async ({ method, params }) => {
     if (method === 'initialize') return { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'openskydive', version: '1.0.0' } };
     if (method === 'ping') return {};
-    if (method === 'tools/list') return { tools: definitions.map((d) => ({ name: d.name, description: d.description, inputSchema: d.parameters })) };
+    if (method === 'tools/list') return { tools: tools.definitions.map((d) => ({ name: d.name, description: d.description, inputSchema: d.parameters })) };
     if (method === 'tools/call') {
       const r = await runTool(params.name, params.arguments);
       return { content: [{ type: 'text', text: r.text }], isError: !!r.error };

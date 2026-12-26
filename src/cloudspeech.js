@@ -47,31 +47,33 @@ const transcribe = {
   },
 };
 
+// A primeira é a de origem.
+const VOICES = { openai: ['cedar', 'marin', 'alloy', 'coral', 'nova', 'onyx', 'sage', 'shimmer'], grok: ['rex', 'ara', 'eve', 'leo', 'sal'], gemini: ['Charon', 'Puck', 'Kore', 'Fenrir', 'Aoede', 'Leda'] };
 const speak = {
-  async openai({ key, text, lang, signal }) {
+  async openai({ key, text, lang, voice, signal }) {
     const r = await request('https://api.openai.com/v1/audio/speech', {
       method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, signal: limit(signal, 20_000),
-      body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: 'cedar', input: text, response_format: 'wav',
+      body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: voice || VOICES.openai[0], input: text, response_format: 'wav',
         instructions: lang === 'pt' ? 'Fala em português europeu, calmo, claro e simpático.' : 'Speak calmly, clearly and warmly.' }),
     });
     return Buffer.from(await r.arrayBuffer());
   },
-  async grok({ key, text, lang, signal }) {
+  async grok({ key, text, lang, voice, signal }) {
     const r = await request('https://api.grok.com/v1/tts', {
       method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, signal: limit(signal, 20_000),
-      body: JSON.stringify({ text, voice_id: 'rex', language: lang === 'pt' ? 'pt-PT' : 'en' }),
+      body: JSON.stringify({ text, voice_id: voice || VOICES.grok[0], language: lang === 'pt' ? 'pt-PT' : 'en' }),
     });
     return Buffer.from(await r.arrayBuffer());
   },
-  async gemini({ key, text, signal }) {
+  async gemini({ key, text, voice, signal }) {
     const r = await request(`${gemini.BASE}/models/gemini-3.8-flash-lite-tts:generateContent`, {
       method: 'POST', headers: gemini.headers(key), signal: limit(signal, 20_000),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: 'Charon' } } } }),
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: voice || VOICES.gemini[0] } } } }),
     });
     const data = (await r.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData?.data;
     if (!data) throw new ApiError('other', 'no audio');
     return Buffer.from(data, 'base64');
   },
 };
-module.exports = { transcribe, speak };
+module.exports = { transcribe, speak, VOICES };

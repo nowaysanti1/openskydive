@@ -71,12 +71,40 @@ const SITE = /^(?:(?:site|página)\s+(?:do|da|de)?\s*)?((?:https?:\/\/)?[\w-]+(?
 const SPLIT = /\s*(?:[,;]\s*(?:e|and|then|depois)?|\s(?:e|and)(?: depois| then)?)\s+(?=(?:abre|abrir|fecha|minimiza|procura|pesquisa|mostra|aumenta|baixa|sobe|open|close|minimize|search|show|turn|play|pausa|pause)\b)/i;
 const YES = /^(?:sim|yes|yeah|claro|isso|certo|exato|podes|pode ser|ok|okay|sure|confirmo)\b/i;
 
-let waiting = null; // ordem à espera de um "sim"
+// Plugins incluídos, sem IA.
+const UNIT = { s: 1, m: 60, h: 3600 };
+function plugin(s, raw) {
+  let m;
+  if ((m = /^(?:põe|poe|mete|inicia|começa|set|start)?\s*(?:um |a |an )?(?:temporizador|alarme|timer)\s+(?:de|para|daqui a|for|in)\s+(.+)$/i.exec(s) || /^(?:lembra-me|avisa-me|remind me|tell me)\s+(?:daqui a|dentro de|in)\s+(.+)$/i.exec(s))) {
+    const re = /^(?:(?:e|and)\s+)?(\d+|[\p{L}]+)\s*(segundos?|seconds?|s|minutos?|minutes?|min|horas?|hours?|h)(?=\s|$)\s*/iu;
+    let rest = m[1], secs = 0, part;
+    while ((part = re.exec(rest))) {
+      const n = /^\d/.test(part[1]) ? Number(part[1]) : NUM[norm(part[1])] || (/^(half|meia)$/i.test(part[1]) ? 0.5 : 0);
+      if (!n) break;
+      secs += n * UNIT[part[2][0].toLowerCase()]; rest = rest.slice(part[0].length);
+      const half = /^e meia(?=\s|$)\s*/i.exec(rest); if (half) { secs += UNIT[part[2][0].toLowerCase()] / 2; rest = rest.slice(half[0].length); }
+    }
+    const label = rest.replace(/^(?:para|de|que|for|to|that)\s+/i, '').trim();
+    if (secs) return { name: 'timer', input: { action: 'start', seconds: Math.round(secs), ...(label ? { label } : {}) } };
+  }
+  if (/^(?:cancela|apaga|para|cancel|stop) (?:o |the )?(?:temporizador|alarme|timer)$/i.test(s)) return { name: 'timer', input: { action: 'cancel' } };
+  if (/^(?:quanto (?:tempo )?falta|how (?:long|much time) (?:is )?left)\b/i.test(s) || /^(?:que|quais|what) (?:temporizadores|timers)\b/i.test(s)) return { name: 'timer', input: { action: 'list' } };
+  if ((m = /^(?:toma nota|anota|aponta|nota|take a note|note(?: down)?)(?:\s+(?:que|de que|that))?\s*[:,]?\s+(.+)$/i.exec(s))) return { name: 'notes', input: { action: 'add', text: m[1] } };
+  if (/^(?:(?:lê|le|mostra|diz)(?:-me)? (?:as )?(?:minhas )?notas|que notas tenho|quais são as minhas notas|(?:read|show)(?: me)? my notes|what are my notes)$/i.test(s)) return { name: 'notes', input: { action: 'list' } };
+  if ((m = /^(?:apaga|elimina|delete) (?:a |the )?(?:nota|note)\s+(?:de |do |da |sobre |about )?(.+)$/i.exec(s))) return { name: 'notes', input: { action: 'delete', text: m[1] } };
+  if ((m = /^(?:(?:que|como (?:está|vai estar) o|qual (?:é )?(?:a previsão d)?o)\s*tempo(?: (?:faz|está|vai fazer|vai estar))?|(?:what(?:'s| is) the|how(?:'s| is) the) weather(?: like)?|vai chover)\b\s*(hoje|amanhã|today|tomorrow)?\s*(?:em|no|na|in)\s+(.+?)(?:\s+(hoje|amanhã|agora|today|tomorrow|now))?$/i.exec(s)))
+    return { name: 'get_weather', input: { place: clean(m[2]), day: /amanhã|tomorrow/i.test(`${m[1]} ${m[3]}`) ? 1 : 0 } };
+  if ((m = /^(?:põe|poe|toca|play)\s+(.+?)\s+(?:no|on)\s+youtube$/i.exec(s))) return { name: 'play_youtube', input: { query: clean(m[1]) } };
+  if (/^(?:que música é esta|o que (?:é que )?está a tocar|what(?:'s| is) (?:playing|this song))$/i.test(s)) return { name: 'spotify_now_playing', input: {} };
+  return null;
+}
+
+let waiting = []; // ordens à espera de um "sim"
 function one(raw) {
   const s = raw.trim().replace(/[.!?…]+$/, '').replace(LEAD, '').trim();
   let m;
   // Um "sim" repete a ordem que ficou à espera de confirmação.
-  if (waiting && YES.test(s) && s.split(/\s+/).length <= 5) return { name: 'confirm' };
+  if (waiting.length && YES.test(s) && s.split(/\s+/).length <= 5) return { name: 'confirm' };
   if (V.unname.test(s)) return { name: 'forget_user_name', input: {} };
   if (V.who.test(s)) return { name: 'get_user_name', input: {} };
   if ((m = V.name.exec(s)) && !/\?\s*$/.test(raw)) return { name: 'set_user_name', input: { name: m[1].replace(/[,\s]+(?:por favor|please)$/i, '') } };
@@ -84,6 +112,8 @@ function one(raw) {
   if (V.time.test(s)) return { name: 'current_time', input: {} };
   if ((m = V.remember.exec(s))) return { name: 'remember', input: { fact: clean(m[1]) } };
   if ((m = V.about.exec(s)) && !/\?\s*$/.test(raw)) return { name: 'remember', input: { fact: m[1].trim() } };
+  const p = plugin(s, raw);
+  if (p) return p;
   const c = control(s);
   if (c) return c;
   for (const [re, action, steps] of SOUND) if (re.test(s)) return { name: 'media_control', input: { action, steps } };
@@ -106,7 +136,7 @@ function parseCommands(text) {
   const typed = dictated(text);
   if (typed) return [typed];
   const all = text.split(SPLIT).filter((p) => p?.trim()).map((p) => one(p));
-  if (!all.length || all.some((c) => !c)) { waiting = null; return null; }
+  if (!all.length || all.some((c) => !c)) { waiting = []; return null; }
   return all;
 }
 
@@ -115,6 +145,7 @@ const SAY = {
     open_app: 'Já está, {0} está aberto.', close_app: 'Fechei {0}.', minimize_app: 'Minimizei {0}.', open_website: 'Abri {0}.', show_search_results: 'Tens {0} no ecrã.', media_control: 'Feito.',
     set_wake_phrase: 'Feito. A partir de agora chama-me com {0}.', remember: 'Fica guardado.', click: 'Feito.', show_numbers: 'Diz-me o número.', type_text: 'Escrito.', press_key: 'Feito.', move_mouse: 'Feito.', scroll: 'Feito.',
     confirmreal: 'Este programa só aceita com o teu rato ou teclado verdadeiros, e isso interrompe-te por um momento. Posso usá-los?', changed: 'A página mudou entretanto, por isso não cliquei. Repete, por favor.', nochrome: 'A minha janela do Chrome não está aberta. Diz-me que site abrir.', notarget: 'Onde queres que clique?', noselection: 'Não há nada selecionado para copiar.', closed: 'A minha janela do Chrome foi fechada.', slow: 'A página não responde.', dialog: 'A página está a mostrar um aviso. Responde-lhe tu na minha janela do Chrome.',
+    confirmdo: 'Posso mesmo fazer isto: {0}?', forbidden: 'Desligaste isso nas Permissões, em Definições.', pluginoff: 'O plugin {0} está desligado. Podes ligá-lo em Plugins.', pluginfail: 'O plugin {0} não respondeu.', noplace: 'Não encontrei essa terra. Qual é?', nonote: 'Não sei bem qual é a nota. Diz-me mais palavras dela.', notimer: 'Não há nenhum temporizador.', badtime: 'Esse tempo não dá. Pode ir de um segundo a sete dias.', play_youtube: 'Abri {0} no YouTube, na minha janela.',
     pick: 'Pus números no ecrã. Qual é?', nonumber: 'Esse número não está no ecrã.', confirmclick: 'Isto pode enviar, comprar ou apagar alguma coisa: {0}. Queres mesmo?', secret: 'Palavras-passe e cartões, só tu é que escreves.', nofield: 'O cursor não está num sítio para escrever. Diz-me primeiro onde clicar.', elevated: 'Essa janela está como administrador, não a posso controlar.', private: 'Essa é uma janela de segurança do Windows. Tens de ser tu.', nowindow: 'Não há nenhuma janela aberta para controlar.', nothing: 'Não encontrei nada onde clicar.', covered: 'Há alguma coisa a tapar esse sítio.', notfront: 'A janela mudou, por isso parei.', stopped: 'Parei.', set_user_name: 'Prazer, {0}. Vou lembrar-me do teu nome.', forget_user_name: 'Já esqueci o teu nome.', get_user_name: 'Chamas-te {0}.', open_admin: 'Já está, {0} está aberto como administrador.',
     badname: 'Não percebi o nome. Podes repetir?', noname: 'Ainda não me disseste o teu nome.', noadmin: 'Só abro como administrador se mo pedires.', declined: 'Está bem, não abri {0}.', cantadmin: '{0} não pode ser aberto como administrador.',
     notopen: '{0} não está aberto.', notfound: 'Não encontrei {0} neste PC.', hung: '{0} não responde. Queres que force o fecho? Podes perder o que não guardaste.', stillopen: 'Pedi a {0} para fechar, mas ainda está aberto. Vê se te pergunta alguma coisa no ecrã.',
@@ -124,6 +155,7 @@ const SAY = {
     open_app: 'Done, {0} is open.', close_app: 'Closed {0}.', minimize_app: 'Minimized {0}.', open_website: 'Opened {0}.', show_search_results: '{0} is on your screen.', media_control: 'Done.',
     set_wake_phrase: 'Done. From now on, call me with {0}.', remember: "I'll remember that.", click: 'Done.', show_numbers: 'Tell me the number.', type_text: 'Typed.', press_key: 'Done.', move_mouse: 'Done.', scroll: 'Done.',
     confirmreal: 'This program only accepts it with your real mouse or keyboard, which interrupts you for a moment. May I use them?', changed: 'The page changed meanwhile, so I did not click. Please say it again.', nochrome: 'My Chrome window is not open. Tell me which site to open.', notarget: 'Where should I click?', noselection: 'Nothing is selected to copy.', closed: 'My Chrome window was closed.', slow: 'The page is not answering.', dialog: 'The page is showing a message. Please answer it in my Chrome window.',
+    confirmdo: 'May I really do this: {0}?', forbidden: 'You turned that off in Settings, under Permissions.', pluginoff: 'The {0} plugin is off. You can turn it on in Plugins.', pluginfail: 'The {0} plugin did not respond.', noplace: "I couldn't find that town. Which one is it?", nonote: "I'm not sure which note. Tell me more of its words.", notimer: 'There is no timer.', badtime: 'That time does not work. It can be from one second to seven days.', play_youtube: 'Opened {0} on YouTube, in my window.',
     pick: 'I put numbers on screen. Which one?', nonumber: "That number isn't on screen.", confirmclick: 'This may send, buy or delete something: {0}. Are you sure?', secret: 'Only you type passwords and card numbers.', nofield: "The cursor isn't in a text field. Tell me where to click first.", elevated: "That window runs as administrator, so I can't control it.", private: 'That is a Windows security window. You have to do it.', nowindow: 'There is no open window to control.', nothing: "I couldn't find anything to click.", covered: 'Another window is covering that spot.', notfront: 'The window changed, so I stopped.', stopped: 'Stopped.', set_user_name: "Nice to meet you, {0}. I'll remember your name.", forget_user_name: "I've forgotten your name.", get_user_name: 'Your name is {0}.', open_admin: 'Done, {0} is open as administrator.',
     badname: "I didn't catch the name. Can you repeat it?", noname: "You haven't told me your name yet.", noadmin: 'I only open things as administrator when you ask.', declined: "Okay, I didn't open {0}.", cantadmin: "{0} can't be opened as administrator.",
     notopen: "{0} isn't open.", notfound: "I couldn't find {0} on this PC.", hung: '{0} is not responding. Should I force it to close? You may lose unsaved work.', stillopen: 'I asked {0} to close, but it is still open. Check if it is asking you something.',
@@ -133,11 +165,12 @@ const SAY = {
 async function runCommands(commands, runTool, lang) {
   const say = SAY[lang === 'en' ? 'en' : 'pt'];
   const out = [];
-  for (let c of commands) {
-    if (c.name === 'confirm') { if (!waiting) continue; c = waiting; }
-    waiting = null;
+  const again = waiting;
+  waiting = [];
+  for (const c of commands.flatMap((x) => (x.name === 'confirm' ? again : [x]))) {
     const r = await runTool(c.name, c.input);
-    if (r.error && ['hung', 'confirmwake', 'confirmclick', 'confirmreal'].includes(r.code)) waiting = c;
+    if (r.error && ['hung', 'confirmwake', 'confirmclick', 'confirmreal', 'confirmdo'].includes(r.code)) waiting.push(c);
+    if (r.say) { out.push(r.say[lang === 'en' ? 'en' : 'pt']); continue; }
     if (c.name === 'current_time') { out.push(new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'pt-PT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.'); continue; }
     const what = r.phrase || r.label || c.input.name || c.input.query || c.input.url || c.input.phrase || '';
     out.push((say[r.error ? r.code || 'other' : r.action || c.name] || say.other).replace('{0}', what));

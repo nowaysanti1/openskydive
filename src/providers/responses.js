@@ -22,7 +22,7 @@ function createResponsesProvider({ base, preferred, modelFilter, extra = {} }) {
       const input = history.map((m) => ({ role: m.role, content: m.text }));
       const toolDefs = [
         { type: 'web_search' },
-        ...tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters })),
+        ...tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters, ...(t.external ? { strict: false } : {}) })),
       ];
       for (let round = 0; round < 10; round++) {
         const res = await request(`${base}/responses`, {

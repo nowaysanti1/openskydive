@@ -3,6 +3,7 @@ const { spawn } = require('node:child_process');
 const { matchPhrase } = require('./wake');
 const { norm } = require('./text');
 const { createControl, controlDefinitions } = require('./control');
+const { groupOf } = require('./permissions');
 
 // Nomes em inglês e português da mesma app: o menu Iniciar só tem um deles.
 const ALIASES = [['notepad', 'bloco de notas'], ['calculator', 'calculadora'], ['settings', 'definicoes'], ['file explorer', 'explorador de ficheiros'], ['clock', 'relogio'], ['camera', 'camara'], ['photos', 'fotografias'], ['cmd', 'linha de comandos', 'command prompt', 'command line', 'consola']];
@@ -62,6 +63,13 @@ const memoryDefinitions = [
   { name: 'forget', description: 'Delete a saved fact when the user asks you to forget it.', parameters: obj({ fact: { type: 'string', description: 'The saved fact, as written in your memory' } }) },
 ];
 
+// Pergunta feita quando a pessoa escolheu "perguntar primeiro" nas Permissões.
+const ASK = {
+  open_app: ['abrir {0}', 'open {0}'], open_website: ['abrir {0}', 'open {0}'], show_search_results: ['mostrar resultados de {0}', 'show results for {0}'], play_youtube: ['abrir no YouTube {0}', 'open {0} on YouTube'],
+  close_app: ['fechar {0}', 'close {0}'], minimize_app: ['minimizar {0}', 'minimize {0}'], click: ['clicar em {0}', 'click {0}'], type_text: ['escrever {0}', 'type {0}'], press_key: ['carregar em {0}', 'press {0}'],
+  scroll: ['rolar a página', 'scroll the page'], move_mouse: ['mexer o cursor', 'move the pointer'], show_numbers: ['pôr números no ecrã', 'show numbers on screen'], media_control: ['mudar o som ou a música', 'change the sound or music'],
+  remember: ['guardar na memória: {0}', 'save to memory: {0}'], set_user_name: ['guardar o teu nome, {0}', 'save your name, {0}'],
+};
 const YES = /(^|[^\p{L}])(sim|yes|yeah|yep|claro|confirmo|confirm|pode ser|podes|força|force|ok|okay|isso|certo|exato|correct|sure|go ahead|muda|fecha|do it)(?![\p{L}])/iu;
 const NO = /(^|[^\p{L}])(não|nao|no|don't|dont|cancela|cancel|espera|wait)(?![\p{L}])/iu;
 // Nunca fechar à força: sem isto o Windows fica sem ambiente de trabalho ou reinicia.
@@ -77,9 +85,9 @@ function matchWindows(windows, app, query) {
   return list.filter((w) => names.has(norm(w.process)) || (w.process.toLowerCase() === 'applicationframehost' && names.has(norm(w.title))));
 }
 
-function createTools({ controlDeps, helper, openExternal, onAction, setWake, memory, elevate, announce = () => {}, nameChanged = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+function createTools({ controlDeps, helper, openExternal, onAction, setWake, memory, elevate, announce = () => {}, nameChanged = () => {}, permissions = () => ({}), makePlugins = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let apps = null, turn = 0, said = '', declined = -1;
-  const pending = {};
+  const pending = {}, grants = new Map(); // grants: um sim às Permissões vale até a ação ficar feita
   // Só conta como confirmado se o "sim" vier numa fala seguinte à pergunta.
   const confirmed = (kind, key) => {
     const p = pending[kind];
@@ -106,7 +114,7 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
   const ownSite = async (u) => { try { return !!await control?.openSite(u); } catch (e) { if (e.message === 'stopped') throw e; return false; } };
   const act = (w, action) => helper.call('window', { hwnd: w.hwnd, pid: w.pid, action });
   const notOpen = (name) => ({ error: true, code: 'notopen', text: `${name} has no open window` });
-  const control = controlDeps ? createControl({ ...controlDeps, confirmed, said: () => said, saidYes: () => YES.test(said) && !NO.test(said), waiting: () => !!(pending.control || pending.real),
+  const control = controlDeps ? createControl({ ...controlDeps, confirmed, said: () => said, saidYes: () => YES.test(said) && !NO.test(said), waiting: () => !!(pending.control || pending.real || grants.size),
     findWindow: async (name) => {
       const { windows } = await lookup(name);
       let list = await windows();
@@ -114,6 +122,8 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
       if (!list.length && norm(name).length > 2) list = (await helper.call('windows')).filter((w) => w.pid !== process.pid && w.process.toLowerCase() !== 'openskydive' && ` ${norm(w.title)} `.includes(` ${norm(name)} `));
       return list.find((w) => !w.minimized)?.hwnd || 0;
     } }) : null;
+  const plugins = makePlugins?.({ confirmed, control: () => control, helper }) || null;
+  const site = (s) => !plugins || !['spotify', 'youtube'].includes(s) || plugins.on(s);
   const impl = {
     ...control?.impl,
     async open_app({ name, how = 'front' }) {
@@ -203,14 +213,15 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
       else await openExternal(u);
       return { text: `Opened ${u}`, label: new URL(u).host };
     },
-    async show_search_results({ query, site }) {
+    async show_search_results({ query, site: where }) {
       const q = encodeURIComponent(String(query));
-      if (site === 'spotify') {
+      if (!site(where)) return { error: true, code: 'pluginoff', phrase: where, text: `The ${where} plugin is turned off. Tell the user they can turn it on in Plugins.` };
+      if (where === 'spotify') {
         apps ||= await helper.call('apps');
         await openExternal(findApp(apps, 'spotify') ? `spotify:search:${q}` : `https://open.spotify.com/search/${q}`);
         return { text: 'Showed it in Spotify. It is not playing yet.', label: String(query) };
       }
-      const base = { youtube: 'https://www.youtube.com/results?search_query=', maps: 'https://www.google.com/maps/search/' }[site] || 'https://www.google.com/search?q=';
+      const base = { youtube: 'https://www.youtube.com/results?search_query=', maps: 'https://www.google.com/maps/search/' }[where] || 'https://www.google.com/search?q=';
       if (!await ownSite(base + q)) await openExternal(base + q);
       return { text: 'Opened the results page', label: String(query) };
     },
@@ -222,18 +233,50 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
     },
     async current_time() { return { text: new Date().toString() }; },
   };
+  const grantKey = (name, i) => `${name}:${norm(String(i.name ?? i.url ?? i.query ?? i.target ?? i.number ?? i.text ?? i.key ?? i.action ?? i.fact ?? i.direction ?? ''))}`;
+  function policy(name, input) {
+    const group = groupOf(name), level = group && permissions()[group];
+    if (!level || level === 'auto') return null;
+    if (level === 'never') return { error: true, code: 'forbidden', text: 'The user turned this off in Settings > Permissions. Do not do it another way; tell them where to change it.' };
+    const k = grantKey(name, input), g = grants.get(k);
+    if (g !== undefined && turn - g <= 2 && !NO.test(said)) return null;
+    grants.delete(k);
+    if (confirmed(`allow:${k}`, k)) { grants.set(k, turn); return null; }
+    const what = k.slice(name.length + 1) && String(input.name ?? input.url ?? input.query ?? input.target ?? input.number ?? input.text ?? input.key ?? input.fact ?? '').slice(0, 120);
+    const [pt, en] = (ASK[name] || ['fazer isto', 'do this']).map((s) => s.replace('{0}', () => what || (s.startsWith('clicar') ? 'onde está o cursor' : s.startsWith('click') ? 'where the pointer is' : '')));
+    return { error: true, code: 'confirmdo', say: { pt: `Posso ${pt}?`, en: `May I ${en}?` }, text: `Not done yet: the user wants to be asked first. Ask: "May I ${en}?" If they say yes, call the same tool again with the same values.` };
+  }
   async function runTool(name, input) {
     try {
-      if (!Object.hasOwn(impl, name)) throw new Error(`Unknown tool ${name}`);
-      const r = await impl[name](input || {});
+      input ||= {};
+      const plugin = plugins?.handles(name);
+      if (!plugin && !Object.hasOwn(impl, name)) throw new Error(`Unknown tool ${name}`);
+      const stop = policy(name, input);
+      if (stop) return stop;
+      let r = await (plugin ? plugins.run(name, input) : impl[name](input));
+      if (name === 'play_youtube' && !r) { // sem Chrome: os resultados, no browser da pessoa
+        await openExternal(`https://www.youtube.com/results?search_query=${encodeURIComponent(input.query)}`);
+        r = { text: 'Opened the YouTube results page in their browser; they choose the video.', label: String(input.query), action: 'show_search_results' };
+      }
+      // Se a própria ação ainda pergunta alguma coisa, o sim às Permissões continua a valer para a resposta.
+      if (!(r.error && /^(confirm|hung)/.test(r.code || ''))) grants.delete(grantKey(name, input)); else if (grants.has(grantKey(name, input))) grants.set(grantKey(name, input), turn);
       if (r.label) onAction({ name: r.action || name, label: r.label });
       return r;
     } catch (e) { return { error: true, text: e.message }; }
   }
   return {
-    definitions: control ? [...definitions, ...controlDefinitions] : definitions, control,
+    // Muda com os plugins ligados e com as Permissões: a IA só vê o que pode usar.
+    get definitions() {
+      const off = permissions();
+      const base = [...definitions, ...(control ? controlDefinitions : [])].map((d) => {
+        if (d.name !== 'show_search_results' || (site('spotify') && site('youtube'))) return d;
+        return { ...d, parameters: { ...d.parameters, properties: { ...d.parameters.properties, site: { type: 'string', enum: d.parameters.properties.site.enum.filter(site) } } } };
+      });
+      return [...base, ...(plugins?.definitions || [])].filter((d) => off[groupOf(d.name)] !== 'never');
+    },
+    control, plugins,
     endTurn: () => control?.end(), cancel: (all) => control?.stop(all),
-    memoryDefinitions, runTool, beginTurn(text) { turn++; said = String(text); if (NO.test(said)) control?.revoke(); }, pending,
+    memoryDefinitions, runTool, beginTurn(text) { turn++; said = String(text); if (NO.test(said)) { control?.revoke(); grants.clear(); } for (const [k, t] of grants) if (turn - t > 2) grants.delete(k); }, pending,
   };
 }
 module.exports = { createTools, definitions, matchWindows, findApp, webUrl };

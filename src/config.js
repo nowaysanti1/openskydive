@@ -2,8 +2,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DEFAULT } = require('./appearance');
+const { DEFAULT_PERMISSIONS } = require('./permissions');
+const { DEFAULT_PLUGINS } = require('./plugins');
 
-const DEFAULTS = { language: 'auto', provider: null, voice: 'auto', hearing: 'auto', localSize: 'accurate', wakeMode: 'wake', wakeWord: 'openskydive', wakeCustom: '', wakeLevel: 'normal', overlay: true, screenImage: false, appearance: {}, keys: {}, models: {}, modelLists: {}, ready: {},
+const DEFAULTS = { language: 'auto', provider: null, voice: 'auto', hearing: 'auto', localSize: 'accurate', wakeMode: 'wake', wakeWord: 'openskydive', wakeCustom: '', wakeLevel: 'normal', overlay: true, screenImage: false, appearance: {},
+  voiceNames: { pt: '', en: '' }, cloudVoices: {}, speed: 1, volume: 100, micId: '', micLevel: 'normal', shortcut: 'Control+Shift+Space', saveChats: true, sidebar: true,
+  permissions: DEFAULT_PERMISSIONS, plugins: DEFAULT_PLUGINS, mcp: [], // mcp: plugins da própria pessoa; os valores secretos ficam cifrados
+  keys: {}, models: {}, modelLists: {}, ready: {},
   // A OpenSkydive AI usa a chave do Groq (engine groq) ou um modelo do Ollama (engine local). tested: modelo -> valores medidos neste PC.
   skydive: { engine: 'groq', model: 'qwen3.5:2b', offline: false, tested: {} } };
 
@@ -15,6 +20,7 @@ class Config {
     let saved = {};
     try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch {}
     this.data = { ...structuredClone(DEFAULTS), ...saved };
+    for (const k of ['permissions', 'plugins', 'voiceNames']) this.data[k] = { ...DEFAULTS[k], ...saved[k] }; // o que é novo entra com o valor de origem
   }
   save() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
@@ -53,7 +59,7 @@ class Config {
   }
   // O que a interface pode ver: nunca as chaves.
   view() {
-    const { keys, ...rest } = this.data;
+    const { keys, mcp, ...rest } = this.data;
     const hasKey = Object.fromEntries(Object.keys(keys).map((k) => [k, true]));
     return { ...rest, ready: { ...rest.ready, openskydive: this.isReady('openskydive') }, modelLists: { ...rest.modelLists, openskydive: rest.modelLists.groq || [] }, models: { ...rest.models, openskydive: rest.models.groq }, appearance: { ...DEFAULT, ...rest.appearance }, hasKey: { ...hasKey, openskydive: hasKey.groq } };
   }

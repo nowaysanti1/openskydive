@@ -114,7 +114,7 @@ class Browser {
     if (this.proc) return;
     fs.mkdirSync(this.profile, { recursive: true });
     // Sem janela no arranque: abre-se depois, em segundo plano, para não tirar a pessoa do que está a fazer.
-    const proc = spawn(findChrome(), [`--user-data-dir=${this.profile}`, '--remote-debugging-pipe', '--no-startup-window', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-crash-restore-bubble',
+    const proc = spawn(findChrome(), [`--user-data-dir=${this.profile}`, '--remote-debugging-pipe', '--no-startup-window', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--autoplay-policy=no-user-gesture-required', '--hide-crash-restore-bubble',
       '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion', ...this.args], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
     this.reset();
     this.proc = proc;
@@ -161,6 +161,7 @@ class Browser {
     }
     return s;
   }
+  async go(url) { const r = await this.send('Page.navigate', { url }, await this.session()); if (r.errorText) throw new Error('slow'); }
   // Chama uma função do agente na página atual.
   async page(fn, ...args) {
     const s = await this.session();

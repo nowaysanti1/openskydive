@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'">
+<title>OpenSkydive</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="setup" class="setup" hidden>
+  <h1><img src="../assets/logo.svg" alt=""> OpenSkydive</h1>
+  <p class="lead" data-t="lead"></p>
+
+  <fieldset>
+    <legend data-t="language"></legend>
+    <div class="segments" id="languages">
+      <label><input type="radio" name="language" value="pt"><span>Português</span></label>
+      <label><input type="radio" name="language" value="en"><span>English</span></label>
+      <label><input type="radio" name="language" value="auto"><span data-t="auto"></span></label>
+    </div>
+    <p class="hint" id="language-hint"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend><label for="user-name" data-t="userName"></label></legend>
+    <input id="user-name" class="field" maxlength="40" autocomplete="off" spellcheck="false">
+    <p class="hint" id="name-hint" role="status"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend data-t="brain"></legend>
+    <div class="providers" id="providers"></div>
+  </fieldset>
+
+  <fieldset id="skydive" hidden>
+    <legend>OpenSkydive AI</legend>
+    <p class="hint" data-t="skyAbout"></p>
+    <p class="pc" id="pc-values" role="status"></p>
+    <p class="hint" id="pc-verdict"></p>
+    <div class="choices engines" id="engines"></div>
+    <div id="local-row">
+      <button type="button" class="secondary" id="prepare"></button>
+      <button type="button" class="link" id="cancel-prepare" data-t="cancel" hidden></button>
+      <button type="button" class="link" id="ollama-page" data-t="getOllama" hidden></button>
+    </div>
+    <p class="result" id="local-result" role="status"></p>
+    <label class="option check" id="offline-row"><span data-t="skyOffline"></span><input type="checkbox" id="opt-offline"></label>
+    <h3 data-t="memory"></h3>
+    <p class="hint" id="memory-hint"></p>
+    <ul class="memory" id="memory"></ul>
+    <button type="button" class="link" id="memory-clear" data-t="memoryClear"></button>
+  </fieldset>
+
+  <form id="key-form">
+    <label for="key" id="key-label"></label>
+    <div class="key-row">
+      <input id="key" type="password" autocomplete="off" spellcheck="false">
+      <button type="submit" id="test" class="secondary" data-t="test"></button>
+    </div>
+    <p class="hint"><span id="key-hint"></span> <button type="button" class="link" id="key-page"></button> <button type="button" class="link" id="forget" data-t="forget" hidden></button></p>
+  </form>
+
+  <fieldset>
+    <legend data-t="recognition"></legend>
+    <div class="segments two" id="wake-modes">
+      <label><input type="radio" name="wakeMode" value="wake"><span data-t="wakeOnly"></span></label>
+      <label><input type="radio" name="wakeMode" value="always"><span data-t="wakeAlways"></span></label>
+    </div>
+    <p class="hint" id="wake-hint"></p>
+    <div id="wake-options">
+      <div class="choices" id="wake-words">
+        <label><input type="radio" name="wakeWord" value="jarvis"> Hey Jarvis</label>
+        <label><input type="radio" name="wakeWord" value="skydive"> Hey Skydive</label>
+        <label><input type="radio" name="wakeWord" value="openskydive"> Hey OpenSkydive</label>
+        <label><input type="radio" name="wakeWord" value="custom"> <span data-t="wakeCustom"></span></label>
+      </div>
+      <label class="option" id="custom-row"><span data-t="wakePhrase"></span><input id="wake-custom" maxlength="40" autocomplete="off" data-ph="wakeExample"></label>
+      <p class="result bad" id="wake-error" role="status"></p>
+      <label class="option"><span data-t="wakeLevel"></span><select id="opt-wake-level"><option value="low" data-t="levelLow"></option><option value="normal" data-t="levelNormal"></option><option value="high" data-t="levelHigh"></option></select></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend data-t="appearance"></legend>
+    <div class="themes" id="themes"></div>
+    <label class="option"><span data-t="colorMain"></span><input type="color" id="color-main"></label>
+    <label class="option"><span data-t="colorWave"></span><input type="color" id="color-wave"></label>
+    <label class="option"><span data-t="colorBackground"></span><input type="color" id="color-background"></label>
+    <label class="option"><span data-t="textSize"></span><select id="opt-text-size"><option value="small" data-t="sizeSmall"></option><option value="normal" data-t="sizeNormal"></option><option value="large" data-t="sizeLarge"></option></select></label>
+    <div class="option"><span data-t="image"></span><span class="buttons"><button type="button" class="secondary" id="pick-image" data-t="pickImage"></button><button type="button" class="link" id="remove-image" data-t="removeImage"></button></span></div>
+    <label class="option" id="dim-row"><span data-t="dim"></span><input type="range" id="opt-dim" min="70" max="95" step="5"></label>
+    <label class="option check"><span data-t="overlay"></span><input type="checkbox" id="opt-overlay"></label>
+    <p class="hint"><button type="button" class="link" id="reset-look" data-t="resetLook"></button></p>
+    <p class="result bad" id="look-error" role="status"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend data-t="control"></legend>
+    <p class="hint" data-t="controlHint"></p>
+    <label class="option check"><span data-t="screenImage"></span><input type="checkbox" id="opt-screen-image"></label>
+    <p class="hint" data-t="screenImageHint"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend data-t="startup"></legend>
+    <label class="option check"><span data-t="openAtStartup"></span><input type="checkbox" id="opt-startup"></label>
+    <p class="hint" id="startup-hint" role="status"></p>
+  </fieldset>
+
+  <details id="more">
+    <summary data-t="more"></summary>
+    <label class="option"><span data-t="model"></span><select id="opt-model"></select></label>
+    <label class="option"><span data-t="voice"></span><select id="opt-voice"><option value="auto" data-t="voiceAuto"></option><option value="windows" data-t="voiceWindows"></option></select></label>
+    <label class="option"><span data-t="hearing"></span><select id="opt-hearing"><option value="auto" data-t="hearingAuto"></option><option value="local" data-t="hearingLocal"></option></select></label>
+    <label class="option"><span data-t="localSize"></span><select id="opt-size"><option value="accurate" data-t="sizeAccurate"></option><option value="fast" data-t="sizeFast"></option></select></label>
+  </details>
+
+  <div class="setup-end"><button id="continue" class="primary" data-t="continue" disabled></button><p class="result" id="result" role="status"></p></div>
+</main>
+
+<main id="talk" class="talk" hidden>
+  <header>
+    <span id="who"></span>
+    <nav>
+      <button class="link" id="new-chat" data-t="newChat"></button>
+      <button class="link" id="open-setup" data-t="settings"></button>
+    </nav>
+  </header>
+
+  <section class="stage">
+    <div class="dial">
+      <canvas id="dial" aria-hidden="true"></canvas>
+      <button id="mic" aria-pressed="false">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 20v8M16 13v22M24 6v36M32 13v22M40 20v8"/></svg>
+      </button>
+    </div>
+    <p id="status" role="status"></p>
+    <p id="substatus"></p>
+  </section>
+
+  <section class="log" id="log" aria-live="polite"></section>
+
+  <form id="type-form">
+    <input id="type" autocomplete="off" data-p="typeHere">
+    <button type="submit" class="secondary" data-t="send"></button>
+  </form>
+</main>
+
+<script src="colors.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

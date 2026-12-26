@@ -1,0 +1,14 @@
+{
+  "name": "openskydive",
+  "productName": "OpenSkydive",
+  "version": "1.7.0",
+  "description": "Assistente de voz para Windows em português e inglês",
+  "main": "src/main.js",
+  "author": "OpenSkydive",
+  "license": "MIT",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@huggingface/transformers": "^4.3.2"
+  }
+}

@@ -1,0 +1,26 @@
+:root { --main: #ff9147; --light: #ffb27e; --deep: #f07a30; --edge: #fff; }
+html, body { margin: 0; overflow: hidden; background: transparent; }
+svg { display: block; }
+.g1 { stop-color: #fff; stop-opacity: .62; }
+.g2 { stop-color: var(--main); stop-opacity: .26; }
+.g3 { stop-color: var(--main); stop-opacity: .44; }
+.b1 { stop-color: var(--light); }
+.b2 { stop-color: var(--deep); }
+.disc { fill: url(#glass); }
+.rim { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: 1.2; }
+#halo, #pulse { transform-origin: 43.5px 43.5px; }
+#halo { transition: transform .22s cubic-bezier(.3, 1.5, .5, 1); filter: drop-shadow(0 2px 5px rgb(10 18 32 / .32)); }
+#arrow { transform-origin: 33px 33px; transition: transform .16s ease-out; filter: drop-shadow(0 1px 1.5px rgb(10 18 32 / .5)); }
+.edge, .fill { stroke-linejoin: round; stroke-linecap: round; }
+.edge { fill: var(--edge); stroke: var(--edge); stroke-width: 11.4; }
+.fill { fill: url(#body); stroke: url(#body); stroke-width: 8.4; }
+/* A seta encolhe a partir da ponta, para esta nunca sair do sítio do clique. */
+.press #halo { transform: scale(.76); transition-duration: .09s; }
+.press #arrow { transform: scale(.92); transition-duration: .09s; }
+.thinking #pulse { animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.12); opacity: .68; } }
+@media (prefers-reduced-motion: reduce) {
+  #halo, #arrow { transition: none; }
+  .press #halo, .press #arrow { transform: none; }
+  .thinking #pulse { animation: none; }
+}

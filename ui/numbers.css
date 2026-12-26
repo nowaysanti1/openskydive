@@ -1,0 +1,2 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+b { position: absolute; min-width: 14px; padding: 1px 5px; text-align: center; font: 600 14px/18px Bahnschrift, "Segoe UI", sans-serif; color: #101a2c; background: #ffc53d; border: 1px solid #101a2c; border-radius: 4px; }

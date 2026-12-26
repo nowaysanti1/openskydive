@@ -1,14 +1,82 @@
 {
   "name": "openskydive",
   "productName": "OpenSkydive",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Assistente de voz para Windows em português e inglês",
   "main": "src/main.js",
   "author": "OpenSkydive",
   "license": "MIT",
   "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "notices": "node build/notices.js",
+    "dist": "npm run notices && electron-builder --win nsis --x64"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@huggingface/transformers": "^4.3.2"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.openskydive",
+    "productName": "OpenSkydive",
+    "electronVersion": "45.8.2",
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "assets/**",
+      "package.json",
+      "!node_modules/onnxruntime-web/dist/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler,dxil}.dll",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/@huggingface/transformers/{src,types}/**",
+      "!node_modules/@huggingface/transformers/dist/{transformers.js,transformers.min.js,transformers.web*,*.wasm,ort-*}",
+      "!**/*.map",
+      "!node_modules/**/*.{ts,md}"
+    ],
+    "extraFiles": [
+      "THIRD_PARTY_NOTICES.txt"
+    ],
+    "asarUnpack": [
+      "src/winhelper.ps1",
+      "src/windows.cs",
+      "src/control.cs",
+      "src/control.ps1",
+      "assets/*.onnx",
+      "**/onnxruntime-node/**",
+      "node_modules/@img/**"
+    ],
+    "electronLanguages": [
+      "pt-PT",
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true,
+      "executableName": "openskydive"
+    },
+    "compression": "normal",
+    "nsis": {
+      "artifactName": "OpenSkyDive_Setup_${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "shortcutName": "OpenSkydive",
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false,
+      "include": "build/installer.nsh"
+    }
   }
 }

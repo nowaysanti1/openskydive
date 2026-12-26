@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.exe
+# Dados locais: nunca vão para o repositório
+config.json
+*.dat
+chats/
+models/
+*.log
+.env*
+# Criado por test/make-audio.js
+test/audio/

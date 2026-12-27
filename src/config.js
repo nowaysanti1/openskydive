@@ -4,28 +4,35 @@ const path = require('node:path');
 const { DEFAULT } = require('./appearance');
 const { DEFAULT_PERMISSIONS } = require('./permissions');
 const { DEFAULT_PLUGINS } = require('./plugins');
+const { DEFAULT_CALL_APPS } = require('./calls');
+const { writeAtomic, readSafe } = require('./atomic'), { list } = require('./saves');
 
-const DEFAULTS = { language: 'auto', provider: null, voice: 'auto', hearing: 'auto', localSize: 'accurate', wakeMode: 'wake', wakeWord: 'openskydive', wakeCustom: '', wakeLevel: 'normal', overlay: true, screenImage: false, appearance: {},
-  voiceNames: { pt: '', en: '' }, cloudVoices: {}, speed: 1, volume: 100, micId: '', micLevel: 'normal', shortcut: 'Control+Shift+Space', saveChats: true, sidebar: true,
+const DEFAULTS = { language: 'auto', provider: null, voice: 'auto', hearing: 'auto', localSize: 'accurate', fallback: false, // fallback: se a IA escolhida falhar, usar a deste PC
+  wakeMode: 'wake', wakeWord: 'openskydive', wakeCustom: '', wakeLevel: 'normal', overlay: true, screenImage: false, pointer: 'own', // o rato que usa: 'own' é o cursor dele, 'user' é o da pessoa
+  appearance: {},
+  season: 'auto', seasonSnow: true, seasonSounds: true, seasonOff: '', seasonGreeted: '', godTheme: 'auto', // seasonOff: festa em que se escolheu o aspeto normal; godTheme só vale para administradores
+  voiceNames: { pt: '', en: '' }, cloudVoices: {}, speed: 1, volume: 100, micId: '', micLevel: 'normal', noise: 'normal', micVoice: {}, knownOnly: false, gameAuto: false, gameListen: 'shortcut', fileFolders: [], shortcut: 'Control+Shift+Space', saveChats: true, sidebar: true,
+  updates: true, updateChecked: 0, // procurar versões novas uma vez por dia
+  callQuiet: true, callApps: DEFAULT_CALL_APPS, callExtra: [], pauseUntil: 0, // pauseUntil: hora em que a pausa acaba; -1 = até a pessoa retomar
   permissions: DEFAULT_PERMISSIONS, plugins: DEFAULT_PLUGINS, mcp: [], // mcp: plugins da própria pessoa; os valores secretos ficam cifrados
   keys: {}, models: {}, modelLists: {}, ready: {},
   // A OpenSkydive AI usa a chave do Groq (engine groq) ou um modelo do Ollama (engine local). tested: modelo -> valores medidos neste PC.
-  skydive: { engine: 'groq', model: 'qwen3.5:2b', offline: false, tested: {} } };
+  skydive: { engine: 'groq', model: 'qwen3.5:2b', tested: {} } };
 
 // As chaves são cifradas com a conta do Windows (DPAPI) antes de irem para o disco.
 class Config {
   constructor(dir, safeStorage) {
-    this.file = path.join(dir, 'config.json');
-    this.safe = safeStorage;
-    let saved = {};
-    try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch {}
+    this.dir = dir; this.safe = safeStorage; this.sealed = !!safeStorage.sealed; // numa conta, as próprias definições também ficam no cofre
+    this.file = path.join(dir, this.sealed ? 'config.dat' : 'config.json');
+    const got = readSafe(this.file, (b) => { const j = JSON.parse(this.sealed ? this.safe.decryptString(b) : b.toString('utf8')); if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('bad'); return j; });
+    const saved = got?.value || {}; this.trouble = !got ? '' : got.broken ? 'lost' : got.restored ? 'restored' : ''; // estava estragado: voltou à última cópia boa, ou aos valores de origem
     this.data = { ...structuredClone(DEFAULTS), ...saved };
-    for (const k of ['permissions', 'plugins', 'voiceNames']) this.data[k] = { ...DEFAULTS[k], ...saved[k] }; // o que é novo entra com o valor de origem
+    if (saved.fallback === undefined) this.data.fallback = saved.skydive?.offline === true; // até à 1.9 a opção só existia na OpenSkydive AI
+    for (const k of ['permissions', 'plugins', 'voiceNames', 'callApps']) this.data[k] = { ...DEFAULTS[k], ...saved[k] }; // o que é novo entra com o valor de origem
   }
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data, null, 2));
-    fs.renameSync(`${this.file}.tmp`, this.file);
+    const s = JSON.stringify(this.data, null, 2);
+    writeAtomic(this.file, this.sealed ? this.safe.encryptString(s) : s, { keep: true });
   }
   update(patch) { Object.assign(this.data, patch); this.save(); }
   isReady(p) {
@@ -51,11 +58,18 @@ class Config {
     this.data.provider = chosen;
     this.save();
   }
+  // Uma chave que a pessoa tira também sai das cópias, e o resto delas fica.
+  scrub(provider) {
+    for (const f of [`${this.file}.bak`, `${this.file}.broken`, ...list(this.dir).map((b) => path.join(this.dir, 'backups', b, path.basename(this.file)))]) {
+      if (!fs.existsSync(f)) continue;
+      try { const raw = fs.readFileSync(f), c = JSON.parse(this.sealed ? this.safe.decryptString(raw) : raw.toString('utf8')); if (!c.keys?.[provider]) continue; delete c.keys[provider]; delete c.ready?.[provider]; const s = JSON.stringify(c, null, 2); writeAtomic(f, this.sealed ? this.safe.encryptString(s) : s); } catch { fs.rmSync(f, { force: true }); }
+    }
+  }
   forget(chosen) {
     const provider = chosen === 'openskydive' ? 'groq' : chosen;
     for (const k of ['keys', 'models', 'modelLists', 'ready']) delete this.data[k][provider];
     if (this.data.provider && !this.isReady(this.data.provider)) this.data.provider = null;
-    this.save();
+    this.save(); this.scrub(provider);
   }
   // O que a interface pode ver: nunca as chaves.
   view() {

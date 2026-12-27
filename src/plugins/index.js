@@ -2,18 +2,21 @@
 const { norm } = require('../text');
 const { Store } = require('./store');
 const { Timers, spoken } = require('./timers');
+const { Reminders, createReminderTool } = require('./reminders');
 const { weather } = require('./weather');
 const { McpClient } = require('./mcpclient');
 
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
-const BUILTIN = ['spotify', 'youtube', 'weather', 'notes', 'timers'];
+const BUILTIN = ['spotify', 'youtube', 'weather', 'notes', 'timers', 'reminders'];
 const DEFAULT_PLUGINS = Object.fromEntries(BUILTIN.map((p) => [p, true]));
 const DEFINITIONS = {
   spotify: [{ name: 'spotify_now_playing', description: 'Say which song is playing in the Spotify app.', parameters: obj({}) }],
   youtube: [{ name: 'play_youtube', description: 'Search YouTube and open the first video in your own Chrome window. Use when the user wants a video or song played on YouTube.', parameters: obj({ query: { type: 'string' } }) }],
   weather: [{ name: 'get_weather', description: 'Weather now and for the next days in a town. Prefer this to web search for weather.', parameters: obj({ place: { type: 'string', description: 'Town. If you do not know it, ask' }, day: { type: 'integer', description: '0 today, 1 tomorrow, up to 6' } }, ['place']) }],
   notes: [{ name: 'notes', description: "The user's notes on this PC. delete needs the user's yes: the result tells you to ask.", parameters: obj({ action: { type: 'string', enum: ['add', 'list', 'delete'] }, text: { type: 'string', description: 'add: the note. list: words to look for, or leave out. delete: words of the note' } }, ['action']) }],
-  timers: [{ name: 'timer', description: 'Timers and reminders, which ring and speak. For a clock time, call current_time first and work out the seconds.', parameters: obj({ action: { type: 'string', enum: ['start', 'list', 'cancel'] }, seconds: { type: 'integer' }, label: { type: 'string', description: 'What it is for, in the user\'s language' } }, ['action']) }],
+  timers: [{ name: 'timer', description: 'Countdown timers, which ring and speak: "timer for 10 minutes". For a day or a clock time use reminder.', parameters: obj({ action: { type: 'string', enum: ['start', 'list', 'cancel'] }, seconds: { type: 'integer' }, label: { type: 'string', description: 'What it is for, in the user\'s language' } }, ['action']) }],
+  // Com a data de hoje: sem ela a IA inventava o dia.
+  get reminders() { return [{ name: 'reminder', description: `Reminders and alarms at a day and hour, once or repeating. Today is ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. If the user gives no hour, ask. cancel needs the user's yes: the result tells you to ask.`, parameters: obj({ action: { type: 'string', enum: ['add', 'list', 'cancel'] }, text: { type: 'string', description: "add: what to remember, in the user's language, may be empty for an alarm. cancel: words of the reminder" }, when: { type: 'string', description: 'Local time as YYYY-MM-DDTHH:MM' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'] }, alarm: { type: 'boolean', description: 'true to ring until stopped, e.g. to wake them up' } }, ['action']) }]; },
 };
 // Num plugin da pessoa, só o que é claramente de leitura pode correr sem perguntar.
 const READS = /^(get|list|search|read|find|fetch|query|show|describe|lookup|count|view|status|info|echo|current)( |$)/;
@@ -22,12 +25,13 @@ const words = (s) => norm(String(s).replace(/([a-z])([A-Z])/g, '$1 $2').replace(
 const safeToRun = (t) => !DANGER.test(words(t.name)) && t.annotations?.destructiveHint !== true && (t.annotations?.readOnlyHint === true || READS.test(words(t.name)));
 const MAX_TOOLS = 40;
 
-function createPlugins({ dir, safeStorage, config, helper, control = () => null, onTimer, changed = () => {}, confirmed, chromeOk = () => true }) {
+function createPlugins({ dir, safeStorage, config, helper, control = () => null, onTimer, onReminder = () => {}, changed = () => {}, confirmed, chromeOk = () => true }) {
   const notes = new Store(dir, 'notes', safeStorage, []);
   const timers = new Timers(dir, safeStorage, onTimer, { changed });
   const clients = new Map(); // id -> { client, status, code, detail, starting }
   const on = (id) => !!config.data.plugins[id];
-  timers.setEnabled(on('timers'));
+  const reminders = new Reminders(dir, safeStorage, onReminder, { changed });
+  timers.setEnabled(on('timers')); reminders.setEnabled(on('reminders'));
 
   /* ---------- plugins da pessoa (MCP) ---------- */
   const entry = (id) => config.data.mcp.find((m) => m.id === id);
@@ -95,6 +99,7 @@ function createPlugins({ dir, safeStorage, config, helper, control = () => null,
       return control().playVideo(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, q);
     },
     get_weather: ({ place, day }) => weather(place, day),
+    reminder: createReminderTool({ reminders, confirmed, en: () => config.data.language === 'en' }),
     async notes({ action, text = '' }) {
       const t = String(text).replace(/\s+/g, ' ').trim(), q = norm(t);
       if (action === 'add') {
@@ -118,21 +123,27 @@ function createPlugins({ dir, safeStorage, config, helper, control = () => null,
       if (action === 'start') {
         const t = timers.add(seconds, label);
         if (!t) return { error: true, code: 'badtime', text: 'The time must be from 1 second to 7 days.' };
-        return { text: `Timer set for ${spoken(t.seconds, true)}${t.label ? ` (${t.label})` : ''}. It only rings while OpenSkydive is running.`, label: `${spoken(t.seconds)}${t.label ? `, ${t.label}` : ''}`, action: 'timer', say: { pt: `Combinado, aviso-te daqui a ${spoken(t.seconds)}.`, en: `Okay, I'll tell you in ${spoken(t.seconds, true)}.` } };
+        return { text: `Timer set for ${spoken(t.seconds, true)}${t.label ? ` (${t.label})` : ''}. It only rings while OpenSkydive is running.`, label: `${spoken(t.seconds, config.data.language === 'en')}${t.label ? `, ${t.label}` : ''}`, action: 'timer', say: { pt: `Combinado, aviso-te daqui a ${spoken(t.seconds)}.`, en: `Okay, I'll tell you in ${spoken(t.seconds, true)}.` } };
       }
       const q = norm(String(label)), left = (t) => Math.max(1, Math.round((t.due - Date.now()) / 1000));
       const list = timers.list.filter((t) => !q || norm(t.label).includes(q)).sort((a, b) => a.due - b.due);
       if (action === 'cancel') {
         if (!list.length) return { error: true, code: 'notimer', text: 'No such timer.' };
         for (const t of q ? list : list.slice(0, 1)) timers.cancel(t.id);
-        return { text: 'Cancelled', label: list[0].label || spoken(list[0].seconds), action: 'timer_gone', say: { pt: 'Temporizador cancelado.', en: 'Timer cancelled.' } };
+        return { text: 'Cancelled', label: list[0].label || spoken(list[0].seconds, config.data.language === 'en'), action: 'timer_gone', say: { pt: 'Temporizador cancelado.', en: 'Timer cancelled.' } };
       }
       const say = (en) => (list.length ? list.slice(0, 5).map((t) => `${t.label ? `${t.label}: ` : ''}${en ? '' : 'faltam '}${spoken(left(t), en)}${en ? ' left' : ''}`).join('; ') + '.' : en ? 'There are no timers.' : 'Não há temporizadores.');
       return { text: say(true), say: { pt: say(false), en: say(true) } };
     },
   };
   const ownerOf = (tool) => BUILTIN.find((p) => DEFINITIONS[p].some((d) => d.name === tool));
-  function removeNote(id) { const n = notes.data.length; notes.data = notes.data.filter((x) => x.id !== id); if (n !== notes.data.length) { notes.save(); changed(); } }
+  function removeNote(id) { const n = notes.data.length; notes.data = notes.data.filter((x) => x.id !== id); if (n !== notes.data.length) { notes.forget(); changed(); } }
+  // Para levar os dados para outro PC, e trazê-los de volta sem apagar o que já cá está.
+  const give = () => ({ notes: notes.data, reminders: reminders.list });
+  function take({ notes: more = [], reminders: due = [] }) {
+    const had = new Set(notes.data.map((n) => n.id)), a = more.filter((n) => !had.has(n.id)).slice(0, 500 - notes.data.length), old = new Set(reminders.list.map((r) => r.id)), b = due.filter((r) => !old.has(r.id) && (r.repeat !== 'none' || r.due > Date.now())).slice(0, 200 - reminders.list.length);
+    if (a.length) { notes.data = [...notes.data, ...a]; notes.save(); } if (b.length) { reminders.store.data = [...reminders.list, ...b]; reminders.store.save(); reminders.arm(); } changed(); return { notes: a.length, reminders: b.length };
+  }
 
   /* ---------- testes, com o serviço verdadeiro ---------- */
   const tests = {
@@ -156,6 +167,7 @@ function createPlugins({ dir, safeStorage, config, helper, control = () => null,
       return back ? { ok: true, code: 'notes_ok', detail: String(notes.data.length) } : { ok: false, code: 'other' };
     },
     async timers(lang) { timers.add(3, lang === 'en' ? 'test' : 'teste'); return { ok: true, code: 'timer_test' }; },
+    async reminders(lang) { reminders.store.data = [...reminders.list, { id: 'teste', due: Date.now() + 3000, repeat: 'none', alarm: false, label: lang === 'en' ? 'test' : 'teste' }]; reminders.store.save(); reminders.arm(); changed(); return { ok: true, code: 'reminder_test' }; },
   };
 
   return {
@@ -170,12 +182,13 @@ function createPlugins({ dir, safeStorage, config, helper, control = () => null,
     },
     view() {
       return {
-        builtin: BUILTIN.map((id) => ({ id, on: on(id) })), notes: [...notes.data].reverse(), timers: [...timers.list].sort((a, b) => a.due - b.due),
+        builtin: BUILTIN.map((id) => ({ id, on: on(id) })), notes: [...notes.data].reverse(), timers: [...timers.list].sort((a, b) => a.due - b.due), reminders: [...reminders.list].sort((a, b) => a.due - b.due),
         custom: config.data.mcp.map((m) => { const s = clients.get(m.id); return { id: m.id, name: m.name, kind: m.kind, target: m.target, on: m.on, ask: m.ask, hasValues: !!m.secret, status: m.on ? s?.status || 'stopped' : 'off', code: s?.code, detail: s?.detail, tools: s?.status === 'ready' ? s.client.tools.map((t) => t.title || t.name) : [] }; }),
       };
     },
+    give, take, clocks: () => ({ timers: on('timers') ? timers.list : [], reminders: on('reminders') ? reminders.list : [] }),
     async toggle(id, value) {
-      if (BUILTIN.includes(id)) { config.update({ plugins: { ...config.data.plugins, [id]: !!value } }); if (id === 'timers') timers.setEnabled(!!value); changed(); return; }
+      if (BUILTIN.includes(id)) { config.update({ plugins: { ...config.data.plugins, [id]: !!value } }); if (id === 'timers') timers.setEnabled(!!value); if (id === 'reminders') { reminders.setEnabled(!!value); if (value) reminders.check(); } changed(); return; }
       const m = entry(id);
       if (!m) return;
       m.on = !!value; config.save();
@@ -197,9 +210,11 @@ function createPlugins({ dir, safeStorage, config, helper, control = () => null,
     },
     remove(id) { disconnect(id); config.update({ mcp: config.data.mcp.filter((m) => m.id !== id) }); changed(); },
     setAsk(id, v) { const m = entry(id); if (m && ['ask', 'auto'].includes(v)) { m.ask = v; config.save(); changed(); } },
-    removeNote, cancelTimer: (id) => timers.cancel(id),
-    start() { timers.check(); for (const m of config.data.mcp) if (m.on) connect(m.id).catch(() => {}); },
-    stop() { timers.stop(); for (const id of [...clients.keys()]) disconnect(id); },
+    removeNote, cancelTimer: (id) => timers.cancel(id) || reminders.cancel(id),
+    // O PC acordou: vê já o que passou entretanto.
+    wakeUp() { if (on('timers')) timers.check(); if (on('reminders')) reminders.check(); },
+    start() { timers.check(); if (on('reminders')) reminders.check(); for (const m of config.data.mcp) if (m.on) connect(m.id).catch(() => {}); },
+    stop() { timers.stop(); reminders.stop(); for (const id of [...clients.keys()]) disconnect(id); },
   };
 }
 // Valida o que a pessoa escreveu ao adicionar um plugin.

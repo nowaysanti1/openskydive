@@ -18,7 +18,7 @@ function createResponsesProvider({ base, preferred, modelFilter, extra = {} }) {
       return { models, model };
     },
 
-    async *chat({ key, model, system, history, tools, runTool, signal }) {
+    async *chat({ key, model, system, history, tools, runTool, signal, plain }) {
       const input = history.map((m) => ({ role: m.role, content: m.text }));
       const toolDefs = [
         { type: 'web_search' },
@@ -28,7 +28,7 @@ function createResponsesProvider({ base, preferred, modelFilter, extra = {} }) {
         const res = await request(`${base}/responses`, {
           method: 'POST', headers: headers(key), signal,
           body: JSON.stringify({
-            model, instructions: system, input, tools: toolDefs, stream: true, store: false,
+            model, instructions: system, input, ...(plain ? {} : { tools: toolDefs }), stream: true, store: false,
             include: ['reasoning.encrypted_content'], ...extra,
           }),
         });

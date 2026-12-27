@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
   await js(`document.getElementById('key').value='gsk_boa';document.getElementById('key-form').requestSubmit()`);
   await until('chave aceite', () => js(`document.getElementById('result').classList.contains('ok')`), 5000);
   check(config().provider === 'openskydive' && config().keys.groq, 'a chave fica no Groq');
-  await js(`document.getElementById('continue').click()`);
+  for (let i = 0; i < 3; i++) { await js(`document.getElementById('continue').click()`); await new Promise((r) => setTimeout(r, 300)); } // os três passos da primeira abertura
   await say('Lembra-te que gosto de fado'); await until('guardou o facto', async () => (await logText()).includes('RESULTADO Saved'), 8000);
   await say('olá'); await until('responde', async () => (await logText()).includes('Olá!'), 8000);
   check(system.includes('Gosta de fado'), 'a memória segue no pedido seguinte');
@@ -95,7 +95,7 @@ app.whenReady().then(async () => {
   await js(`document.getElementById('memory').scrollIntoView({block:'center'})`); await shot('ai-2-memoria');
   if (process.env.SKY_LOCAL !== '0') {
     await js(`document.querySelector('[name=engine][value="qwen3.5:2b"]').click()`); await new Promise((r) => setTimeout(r, 500));
-    check(await js(`document.getElementById('continue').disabled`), 'não continua sem testar o modelo local');
+    check(config().skydive.engine === 'groq', 'o modelo local não fica em uso sem ser testado');
     log('botão:', await text('prepare'));
     await js(`document.getElementById('prepare').click()`);
     await until('modelo local testado', () => js(`document.getElementById('local-result').className.match(/ok|bad/)`), 120000);
@@ -112,11 +112,12 @@ app.whenReady().then(async () => {
     await js(`document.getElementById('open-setup').click()`);
     await until('PC', () => js(`!!document.querySelector('[name=engine][value=groq]')`), 5000);
     await js(`document.querySelector('[name=engine][value=groq]').click()`); await new Promise((r) => setTimeout(r, 300));
-    await js(`document.getElementById('opt-offline').click()`); await new Promise((r) => setTimeout(r, 300));
+    await js(`document.getElementById('opt-fallback').click()`); await new Promise((r) => setTimeout(r, 300));
     await js(`document.getElementById('continue').click()`);
     await ask('Diz-me uma cor.', /\p{L}{3}/u, 40000);
-    check((await logText()).includes('Sem internet'), 'sem internet passa para a IA do PC e avisa');
+    check((await logText()).includes('Vou responder com a IA deste PC'), 'sem internet passa para a IA do PC e avisa');
+    check(await js(`document.querySelector('#log .assistant[data-by="IA deste PC"]') !== null`), 'mostra que foi a IA deste PC');
   }
   log('E2E-AI OK'); app.quit();
 }).catch(async (e) => { log('E2E-AI FALHOU', e.message, '\n' + await w?.webContents.executeJavaScript(`document.getElementById('log').textContent+' | '+document.getElementById('local-result').textContent`).catch(() => '')); app.exit(1); });
-require('../src/main.js');
+require('./enter'); require('../src/main.js');

@@ -52,7 +52,7 @@ module.exports = {
     } catch (e) { throw translate(e); }
   },
 
-  async *chat({ key, model, system, history, tools, runTool, signal }) {
+  async *chat({ key, model, system, history, tools, runTool, signal, plain }) {
     const client = connect(key);
     const messages = history.map((m) => ({ role: m.role, content: m.text }));
     const toolDefs = [
@@ -62,7 +62,7 @@ module.exports = {
     let container;
     try {
       for (let round = 0; round < 10; round++) {
-        const body = params(model, system, messages, toolDefs);
+        const body = params(model, system, messages, plain ? undefined : toolDefs);
         if (container) body.container = container;
         const stream = client.beta.messages.stream(body, { signal });
         for await (const ev of stream) {

@@ -7,10 +7,12 @@
 <link rel="stylesheet" href="overlay.css">
 </head>
 <body data-state="waiting">
-  <button id="open" class="orb"><i></i><i></i><i></i><img src="../assets/logo.svg" alt=""></button>
-  <div class="pill"><span id="label" role="status"></span><button id="stop" hidden><svg viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2"/></svg></button></div>
+  <button id="talk" class="orb"><i></i><i></i><i></i><span id="lights" hidden><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span><img id="logo" src="../assets/logo.svg" alt=""></button>
+  <div class="pill"><span id="label" role="status"></span><button id="open"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1h8v8H1zM1 3.500h8"/></svg></button><button id="stop" hidden><svg viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2"/></svg></button><button id="resume" hidden><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg></button></div>
   <script src="colors.js"></script>
+  <script src="season.js"></script>
   <script src="i18n.js"></script>
+  <script src="hold.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

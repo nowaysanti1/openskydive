@@ -12,8 +12,8 @@ const el = (name, type = 'Button', o = {}) => ({ name, type, i: 0, url: '', x: 0
 function setup(over = {}) {
   const calls = [], shown = [], on = [];
   const s = { win: { hwnd: 1, pid: 2, process: 'app', title: 'App', elevated: false, x: 0, y: 0, w: 100, h: 100 }, focus: { known: true, password: false, editable: true, name: '', type: 'Edit' }, elements: [], ...over };
-  const helper = { stopped: 0, stop() { this.stopped++; }, call: async (op, a) => { calls.push([op, a]); return { front: s.win && { ...s.win }, elements: s.elements, focus: s.focus, field: s.focus, invoke: s.invoke || 'done', write: s.write || 'done', edit: ['unsupported'], 'scroll-ui': s.scrollui || 'done', shot: 'x' }[op] ?? true; } };
-  const t = createTools({ helper: {}, onAction() {}, controlDeps: { helper, sleep: async () => {}, locate: s.locate, browser: s.browser, clipboard() {}, ui: { cursor: async (p) => { s.cursor = p; }, mouse: () => ({ x: 5, y: 5 }), numbers: (d) => shown.push(d), controlling: (v) => on.push(v), avoid() {} } } });
+  const helper = { stopped: 0, stop() { this.stopped++; }, call: async (op, a) => { calls.push([op, a]); return { front: s.win && { ...s.win }, elements: s.elements, focus: s.focus, field: s.focus, invoke: s.invoke || 'done', write: s.write || 'done', edit: ['unsupported'], 'scroll-ui': s.scrollui || 'done', shot: 'x', at: { name: s.under || '' } }[op] ?? true; } };
+  const t = createTools({ helper: {}, onAction() {}, controlDeps: { helper, sleep: async () => {}, locate: s.locate, browser: s.browser, pointer: () => s.pointer || 'own', clipboard() {}, ui: { cursor: async (p) => { s.cursor = p; }, mouse: () => s.mouse || { x: 5, y: 5 }, toScreen: (p) => ({ x: p.x * 2, y: p.y * 2 }), fromScreen: (p) => ({ x: p.x / 2, y: p.y / 2 }), numbers: (d) => shown.push(d), controlling: (v) => on.push(v), avoid() {} } } });
   const did = (op) => calls.filter((c) => c[0] === op).length;
   return { s, t, calls, shown, on, did, helper, run: async (said, name, input = {}) => { if (said) t.beginTurn(said); const r = await t.runTool(name, input); return r.code || r.text; } };
 }
@@ -150,4 +150,31 @@ test('conta os vídeos como uma pessoa: pelas imagens', () => {
   const l = [v('Mix', 'a', 465, 218, 85, 40), v('Imagem A', 'a', 120, 286, 365, 205), v('Imagem B', 'b', 501, 286, 365, 205), v('Título B', 'b', 501, 500, 200, 20), v('Imagem C', 'c', 96, 637, 389, 219)];
   assert.deepEqual(findTargets(l, 'vídeo').map((e) => e.name), ['Imagem A', 'Imagem B', 'Imagem C']);
   assert.equal(findTargets([el('Rejeitar tudo', 'Button', { alt: 'Rejeitar a utilização de cookies' })], 'rejeitar tudo').length, 1);
+});
+
+test('o rato da pessoa: usa-o sem perguntar de cada vez, larga-o logo, e volta ao cursor próprio quando se muda', async () => {
+  const s = setup({ pointer: 'user', elements: [el('Entrar', 'Button', { x: 40, y: 60 }), el('Longe', 'Button', { off: true })] }), { run, did, calls, on } = s;
+  assert.equal(await run('clica em Entrar', 'click', { target: 'Entrar' }), 'Clicked'); assert.equal(did('invoke'), 0); assert.equal(s.s.cursor, undefined, 'o cursor dele não aparece');
+  const clicks = calls.filter((c) => c[0] === 'click').map((c) => c[1]); assert.deepEqual(clicks.map((c) => [c.x, c.y, c.move, c.count]), [[50, 70, true, 0], [50, 70, false, 1]]); assert.ok(calls.some((c) => c[0] === 'front' && c[1].activate));
+  assert.deepEqual(calls.filter((c) => c[0] === 'begin').map((c) => c[1].mouse), [false, true, false], 'no fim deixa de vigiar o rato'); assert.deepEqual(on, ['own', 'real', 'own']);
+  assert.equal(await run('clica com o direito em Entrar', 'click', { target: 'Entrar', button: 'right' }), 'Clicked'); assert.equal(await run('mexe o rato para a direita', 'move_mouse', { direction: 'right', pixels: 40 }), 'Moved the mouse'); assert.deepEqual(calls.find((c) => c[0] === 'move')[1], { dx: 40, dy: 0 });
+  assert.equal(await run('desce a página', 'scroll', { direction: 'down' }), 'Scrolled'); assert.equal(calls.find((c) => c[0] === 'scroll')[1].notches, -6); assert.equal(did('scroll-ui'), 0); assert.equal(await run('clica em Longe', 'click', { target: 'Longe' }), 'Clicked'); assert.equal(did('invoke'), 1, 'o que está fora da vista não se alcança com o rato');
+  s.s.pointer = 'own'; const n = did('click'); await run('clica em Entrar', 'click', { target: 'Entrar' }); assert.equal(did('click'), n); assert.equal(did('invoke'), 2);
+});
+test('o rato da pessoa: enviar, comprar e apagar perguntam sempre, e o teclado também', async () => {
+  const { run, did, s } = setup({ pointer: 'user', elements: [el('Enviar'), el('Entrar')], write: 'unsupported' });
+  assert.equal(await run('clica em Enviar', 'click', { target: 'Enviar' }), 'confirmclick'); assert.equal(did('click'), 0); assert.equal(await run('sim', 'click', { target: 'Enviar' }), 'Clicked');
+  assert.equal(await run('duplo clique em Entrar', 'click', { target: 'Entrar', double: true }), 'Clicked', '“clique” também é um pedido');
+  const n = did('click'); s.under = 'Comprar agora'; assert.equal(await run('clica em Entrar', 'click', { target: 'Entrar' }), 'changed', 'apareceu outra coisa por baixo do rato'); assert.equal(did('click'), n + 1, 'só lá foi, não carregou');
+  assert.equal(await run('escreve olá', 'type_text', { text: 'olá' }), 'confirmreal'); assert.equal(did('type'), 0); assert.equal(await run('que horas são', 'click', { target: 'Entrar' }), 'notasked');
+});
+test('o rato da pessoa: se ela lhe mexer, para e não o volta a agarrar', async () => {
+  const s = setup({ pointer: 'user', elements: [el('Entrar')] }), call = s.helper.call; s.helper.call = async (op, a) => { if (op === 'click') { s.calls.push([op, a]); s.t.cancel(); throw new Error('stopped'); } return call(op, a); };
+  assert.equal(await s.run('clica em Entrar', 'click', { target: 'Entrar' }), 'stopped'); assert.equal(s.did('click'), 1); assert.equal(s.calls.at(-1)[0], 'click'); assert.equal(s.helper.stopped, 1); assert.equal(s.on.at(-1), false);
+});
+test('o rato da pessoa no Chrome do OpenSkydive: passa a posição da página para a do ecrã', async () => {
+  const done = [], browser = { open: true, available: true, pid: 77, openUrl: async () => {}, clickAt: async () => done.push('chrome'), page: async (op) => ({ info: { title: 'S', url: 'https://x.pt', age: 9e5, sx: 100, sy: 50, w: 800, h: 600 }, scan: [el('Entrar', 'Button', { i: 3 })], aim: { x: 10, y: 20 }, at: { name: 'Entrar' } })[op] };
+  const s = setup({ pointer: 'user', browser, mouse: { x: 220, y: 140 } }); s.t.beginTurn('clica em Entrar'); const at = { where: 'openskydive_chrome' };
+  assert.equal(await s.run('clica em Entrar', 'click', { target: 'Entrar', ...at }), 'Clicked'); assert.equal(done.length, 0); const c = s.calls.find((x) => x[0] === 'click')[1]; assert.deepEqual([c.x, c.y], [220, 140]); assert.equal(s.calls.find((x) => x[0] === 'front')[1].only, 77); assert.ok(s.did('release'));
+  assert.equal(await s.run('clica aqui', 'click', at), 'Clicked'); s.s.mouse = { x: 0, y: 0 }; assert.equal(await s.run('clica aqui', 'click', at), 'notarget'); s.s.win = false; assert.equal(await s.run('clica em Entrar', 'click', { target: 'Entrar', ...at }), 'Clicked'); assert.equal(done.length, 1, 'minimizado: usa o cursor próprio');
 });

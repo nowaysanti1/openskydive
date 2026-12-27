@@ -47,12 +47,12 @@ module.exports = {
     return { models, model };
   },
 
-  async *chat({ key, model, system, history, tools, runTool, signal }) {
+  async *chat({ key, model, system, history, tools, runTool, signal, plain }) {
     // Conversa curta de propósito: o plano grátis só dá 8000 tokens por minuto.
     const messages = [{ role: 'system', content: system }, ...history.slice(-12).map((m) => ({ role: m.role, content: m.text }))];
     const toolDefs = [SEARCH_TOOL, ...tools].map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     for (let round = 0; round < 8; round++) {
-      const res = await postWithSpare(key, model, { messages, tools: toolDefs, stream: true, max_completion_tokens: 2048 }, signal);
+      const res = await postWithSpare(key, model, { messages, ...(plain ? {} : { tools: toolDefs }), stream: true, max_completion_tokens: 2048 }, signal);
       const calls = [];
       let content = '';
       for await (const ev of sse(res)) {

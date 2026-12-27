@@ -15,7 +15,7 @@ const groq = async ({ key, jpeg, text, signal }) => (await send('https://api.gro
 const see = {
   groq,
   openai: responses('https://api.openai.com/v1'),
-  grok: responses('https://api.grok.com/v1'),
+  grok: responses('https://api.x.ai/v1'),
   async gemini({ key, model, jpeg, text, signal }) {
     const r = await send(`${gemini.BASE}/models/${model}:generateContent`, gemini.headers(key), { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: jpeg } }, { text }] }] }, signal);
     return (r.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');

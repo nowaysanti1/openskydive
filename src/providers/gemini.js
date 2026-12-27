@@ -23,7 +23,7 @@ module.exports = {
     return { models, model };
   },
 
-  async *chat({ key, model, system, history, tools, runTool, signal }) {
+  async *chat({ key, model, system, history, tools, runTool, signal, plain }) {
     const contents = history.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] }));
     const functionDeclarations = tools.map((t) => {
       const d = { name: t.name, description: t.description };
@@ -36,8 +36,8 @@ module.exports = {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          tools: [{ googleSearch: {} }, { functionDeclarations }],
-          toolConfig: { includeServerSideToolInvocations: true, functionCallingConfig: { mode: 'VALIDATED' } },
+          ...(plain ? {} : { tools: [{ googleSearch: {} }, { functionDeclarations }],
+            toolConfig: { includeServerSideToolInvocations: true, functionCallingConfig: { mode: 'VALIDATED' } } }),
         }),
       });
       const parts = []; // devolvidas tal como vieram, por causa das thoughtSignature

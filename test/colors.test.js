@@ -22,7 +22,7 @@ test('textos completos nas duas línguas', () => {
   const ui = (f) => fs.readFileSync(`${__dirname}/../ui/${f}`, 'utf8');
   const S = new Function(`${ui('i18n.js')};${ui('i18n-more.js')};return STRINGS`)();
   assert.deepEqual(Object.keys(S.pt).sort(), Object.keys(S.en).sort());
-  const html = ui('index.html'), code = ['app.js', 'side.js', 'prefs.js', 'plugins.js'].map(ui).join('\n');
+  const html = ui('index.html'), code = ['app.js', 'side.js', 'prefs.js', 'plugins.js', 'party.js', 'known.js', 'gaming.js', 'files.js', 'translator.js', 'guide.js', 'updates.js', 'account.js', 'god.js', 'talkbutton.js', 'slashbox.js'].map(ui).join('\n');
   for (const m of html.matchAll(/data-(?:t|p|ph|l|tip)="(\w+)"/g)) assert.ok(S.pt[m[1]], m[1]);
   for (const m of html.matchAll(/<button (?![^>]*(?:data-tip|side-veil))[^>]*>/g)) assert.fail(`botão sem dica: ${m[0]}`);
   for (const m of code.matchAll(/\bt\('(\w+)'/g)) assert.ok(S.pt[m[1]], m[1]);

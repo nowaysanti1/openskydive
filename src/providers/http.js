@@ -28,10 +28,14 @@ async function request(url, options = {}) {
   return res;
 }
 
+// A ligação pode cair a meio da resposta.
+async function* body(res) {
+  try { yield* res.body; } catch (e) { throw e.name === 'AbortError' ? e : new ApiError(e.name === 'TimeoutError' ? 'timeout' : 'network', e.cause?.message || e.message); }
+}
 async function* sse(res) {
   const decoder = new TextDecoder();
   let buf = '';
-  for await (const chunk of res.body) {
+  for await (const chunk of body(res)) {
     buf += decoder.decode(chunk, { stream: true }).replace(/\r/g, '');
     let i;
     while ((i = buf.indexOf('\n\n')) >= 0) {

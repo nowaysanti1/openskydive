@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OpenSkydive">
+  <defs>
+    <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA02E"/><stop offset="1" stop-color="#E8560F"/></linearGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC15A"/><stop offset="1" stop-color="#F98A1C"/></linearGradient>
+    <linearGradient id="w" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="480"><stop offset="0" stop-color="#B07CF0"/><stop offset="1" stop-color="#7A3FD0"/></linearGradient>
+  </defs>
+  <g transform="translate(36 72) scale(.86)">
+  <g stroke="#B07CF0" stroke-width="9" stroke-linecap="round">
+    <path d="M62 246 168 366M194 246 212 340M318 246 300 340M450 246 344 366"/>
+  </g>
+  <path d="M56 246C56 122 146 36 256 36S456 122 456 246Q388 206 322 246Q256 206 190 246Q124 206 56 246Z" fill="url(#c)"/>
+  <path d="M190 246C190 130 216 36 256 36S322 130 322 246Q256 206 190 246Z" fill="url(#m)"/>
+  <g stroke="url(#w)" stroke-width="28" stroke-linecap="round">
+    <path d="M168 376V404M212 350V430M256 318V462M300 350V430M344 376V404"/>
+  </g>
+  <path d="M246 44C240 16 250 -8 284 -18L294 6C276 14 272 26 274 44Z" fill="#6FA83A"/>
+  <g fill="#2A0E3C"><path d="M150 164 184 108 214 164Z"/><path d="M298 164 328 108 362 164Z"/><path d="M243 184 256 160 269 184Z"/><path d="M146 184Q200 200 226 199L236 214 247 203H265L276 214 286 199Q312 200 366 184Q340 222 322 228Q256 196 190 228Q172 222 146 184Z"/></g>
+  </g>
+</svg>

@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
   await js(`dispatchEvent(new Event('focus'))`); await new Promise((r) => setTimeout(r, 200));
   check(!await startup(), 'mostra o estado real do Windows');
   await js(`document.getElementById('opt-startup').scrollIntoView({block:'center'})`); await shot('7-arranque');
-  await js(`document.getElementById('continue').click()`);
+  for (let i = 0; i < 3; i++) { await js(`document.getElementById('continue').click()`); await new Promise((r) => setTimeout(r, 300)); } // os três passos da primeira abertura
   const seen = [];
   const poll = setInterval(async () => { const s = await status().catch(() => null); if (s && s !== seen.at(-1)) { seen.push(s); log('estado:', s); } }, 60);
   w.minimize();
@@ -109,4 +109,4 @@ app.whenReady().then(async () => {
   log(await dump());
   log('E2E OK'); app.quit();
 }).catch(async (e) => { log('E2E FALHOU', e.message, '\n' + await dump().catch(() => '')); app.exit(1); });
-require(process.env.SKY_MAIN || '../src/main.js');
+require('./enter'); require(process.env.SKY_MAIN || '../src/main.js');

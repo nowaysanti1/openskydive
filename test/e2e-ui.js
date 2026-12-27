@@ -13,6 +13,11 @@ const opened = [], notes = [], asked = [], sent = [];
 let answer = 1;
 dialog.showMessageBox = async (w, o) => { asked.push(o); return { response: answer }; };
 dialog.showSaveDialog = async () => ({ filePath: path.join(data, 'exportado.txt') });
+// As chamadas são simuladas: avisos iguais aos do ajudante do Windows, sem mexer em nenhuma app.
+const { WinHelper } = require('../src/winhelper');
+let ears = null; const realCall = WinHelper.prototype.call;
+WinHelper.prototype.call = function (op, a) { if (op !== 'calls') return realCall.call(this, op, a); this.start(); ears = this; watching = a.on; return Promise.resolve(true); };
+let watching = false; const sound = (list) => ears.onEvent({ event: 'audio', list });
 const T0 = Date.now(), log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1), ...a);
 const realFetch = globalThis.fetch, json = (o) => new Response(JSON.stringify(o));
 const sse = (d) => new Response(d.map((delta) => `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`).join('') + 'data: [DONE]\n\n');
@@ -110,19 +115,42 @@ app.whenReady().then(async () => {
   await say('sim'); await wait('abre depois do sim', () => opened.length === 1); log(opened[0]);
   await say('conta uma história'); await wait('IA', async () => (await logText()).includes('Resposta a: conta')); check(!sent.at(-1).tools.some((x) => x.function.name === 'media_control') && sent.at(-1).tools.some((x) => x.function.name === 'timer'), 'a IA não vê o que está em “nunca”'); log('tamanho das ferramentas', JSON.stringify(sent.at(-1).tools).length);
 
+  // Chamadas e pausas
+  const status = () => $('status', 'textContent'), micOpen = () => js(`!!mic`), over = () => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('overlay.html')).webContents.executeJavaScript(`document.getElementById('label').textContent+'|'+document.getElementById('resume').hidden`);
+  await wait('a ouvir', async () => (await micOpen()) && (await status()) === 'Estou a ouvir'); check(watching, 'detetor de chamadas ligado de início');
+  sound('s spotify|s chrome<chrome'); await sleep(2500); check(await micOpen(), 'música e vídeos não silenciam');
+  sound('m msedgewebview2<whatsapp.root'); await wait('em chamada larga o microfone', async () => !(await micOpen()) && (await status()) === 'Em chamada');
+  check((await $('substatus', 'textContent')).startsWith('WhatsApp') && (await over()) === 'Em chamada|false', 'diz que app é, também no indicador'); await shot('8-chamada'); await audit('em chamada');
+  await js(`window.tocou=0;(()=>{const a=player.add;player.add=function(x){window.tocou++;return a.call(this,x)}})()`);
+  await say('responde por escrito'); await wait('responde por escrito durante a chamada', async () => (await logText()).includes('Resposta a: responde por escrito')); await sleep(600); check(await js(`window.tocou`) === 0, 'sem voz durante a chamada');
+  sound(''); await wait('no fim volta a ouvir', async () => (await micOpen()) && (await status()) === 'Estou a ouvir', 6000);
+  await say('agora com voz'); await wait('volta a falar', () => js(`window.tocou>0`), 15000);
+  sound('s msedgewebview2<whatsapp.root'); await wait('toque', async () => (await status()) === 'Estão a ligar-te', 4000); check(!(await micOpen()) && !(await js(`player.source`)), 'cala-se quando toca');
+  await click('#resume'); await wait('ouvir na mesma', micOpen); sound('m whatsapp.root'); await sleep(900); check(await micOpen(), 'vale até ao fim dessa chamada'); sound(''); await sleep(8500);
+  await click('#mic'); await wait('microfone desligado', async () => (await status()) === 'Microfone desligado'); sound('m discord'); await sleep(700); sound(''); await sleep(3500); check(!(await micOpen()) && (await status()) === 'Microfone desligado', 'estava desligado e continua desligado');
+  await click('#mic'); await wait('ligado', micOpen);
+  await click('#pause'); check(!(await $('pause-menu', 'hidden')), 'menu da pausa'); await js(`showTip(document.querySelector('#pause-menu button'),0)`); await sleep(200); check(await js(`(()=>{const a=document.getElementById('tip'),b=document.getElementById('pause-menu');return !a.hidden&&a.getBoundingClientRect().bottom<=b.getBoundingClientRect().top})()`), 'a dica não tapa as opções'); await shot('8-menu'); await audit('menu da pausa'); await click('#pause-menu [data-minutes="15"]');
+  await wait('em pausa', async () => !(await micOpen()) && /até às \d/.test(await $('substatus', 'textContent'))); check(Math.abs(saved().pauseUntil - Date.now() - 900000) < 5000, '15 minutos guardados'); await shot('8-pausa');
+  { const now = Date.now; Date.now = () => now() + 901000; await wait('a pausa acaba sozinha', micOpen); Date.now = now; }
+  await click('#pause'); await click('#pause-menu [data-minutes="-1"]'); await wait('até retomar', async () => (await over()) === 'Em pausa|false' && saved().pauseUntil === -1);
+  await BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('overlay.html')).webContents.executeJavaScript(`overlay.resume()`); await wait('retomar no indicador', micOpen); check(saved().pauseUntil === 0, 'pausa apagada');
+  await click('#open-setup'); await click('#tab-wake'); await wait('apps', () => js(`document.querySelectorAll('#call-apps input').length===9`)); await click('[data-app=discord]'); await wait('app desligada', () => saved().callApps.discord === false && saved().callApps.whatsapp === true);
+  await js(`loadCallApps().then(()=>{candidates=['gravador'];renderCalls()})`); await set('call-add', 'gravador'); await click('#call-add-button'); await wait('app junta', () => saved().callExtra[0] === 'gravador'); await js(`document.getElementById('call-apps').scrollIntoView()`); await shot('8-definicoes'); await audit('silêncio nas Definições');
+  await click('#opt-call-quiet'); await wait('desligado', () => saved().callQuiet === false && watching === false); await click('#opt-call-quiet'); await wait('ligado', () => watching); await click('#continue');
+
   // Plugins
-  await click('#open-plugins'); await wait('página de plugins', () => js(`document.querySelectorAll('.card').length===5`)); await shot('5-plugins'); await audit('plugins');
+  await click('#open-plugins'); await wait('página de plugins', () => js(`document.querySelectorAll('.card').length===6`)); await shot('5-plugins'); await audit('plugins');
   const test = (id) => click(`[data-plugin="${id}"] .secondary`), res = (id) => js(`document.querySelector('[data-plugin="${id}"] .result').textContent`);
-  for (const id of ['spotify', 'weather', 'notes', 'timers', 'youtube']) { await test(id); await wait(`teste de ${id}`, async () => { const r = await res(id); return r && !r.startsWith('A testar'); }, 20000); log(id, await res(id)); }
+  for (const id of ['spotify', 'weather', 'notes', 'timers', 'reminders', 'youtube']) { await test(id); await wait(`teste de ${id}`, async () => { const r = await res(id); return r && !r.startsWith('A testar'); }, 20000); log(id, await res(id)); }
   await wait('o temporizador toca', () => notes.length, 9000); log(notes[0]);
   check((await js(`document.querySelector('[data-plugin=notes]').textContent`)).includes('comprar pão'), 'nota visível');
   await click('[data-plugin=weather] .switch'); await wait('desliga', () => saved().plugins.weather === false); check(await js(`document.querySelector('[data-plugin=weather] .secondary').disabled`), 'desligado não se testa');
   answer = 1; await set('plugin-name', 'Falso'); await set('plugin-target', `"${process.env.SKY_NODE}" "${path.join(__dirname, 'fake-mcp.js')}"`); await set('plugin-values', 'MINHA=chave-secreta');
   await js(`document.getElementById('plugin-form').requestSubmit()`); await wait('aviso recusado', async () => (await $('plugin-result', 'textContent')).startsWith('Não adicionei'));
   check(asked.at(-1).detail.includes('fake-mcp.js') && asked.at(-1).defaultId === 1 && !saved().mcp.length, 'o aviso mostra o comando e não adiciona nada'); log(asked.at(-1).detail);
-  answer = 0; await js(`document.getElementById('plugin-form').requestSubmit()`); await wait('plugin próprio ligado', async () => (await js(`document.querySelectorAll('.card')[5]?.textContent||''`)).includes('get_env'), 15000);
+  answer = 0; await js(`document.getElementById('plugin-form').requestSubmit()`); await wait('plugin próprio ligado', async () => (await js(`document.querySelectorAll('.card')[6]?.textContent||''`)).includes('get_env'), 15000);
   check(!fs.readFileSync(path.join(data, 'config.json'), 'utf8').includes('chave-secreta'), 'valores cifrados');
-  await js(`document.querySelectorAll('.card')[5].scrollIntoView()`); await shot('6-plugin-proprio'); await audit('plugin próprio');
+  await js(`document.querySelectorAll('.card')[6].scrollIntoView()`); await shot('6-plugin-proprio'); await audit('plugin próprio');
   await click('#plugins-back'); await say('quero outra história'); await wait('IA', async () => (await logText()).includes('Resposta a: quero outra')); const names = sent.at(-1).tools.map((x) => x.function.name); check(names.includes('falso__get_env') && !names.includes('get_weather'), 'a IA vê o plugin próprio e não o desligado');
 
   // Inglês e janela pequena
@@ -130,7 +158,7 @@ app.whenReady().then(async () => {
   check(await $('open-setup', `getAttribute('aria-label')`) === 'Open Settings', 'nomes dos botões em inglês');
   const min = w.getMinimumSize(); log('mínimo', min.join('x'));
   w.setSize(min[0], min[1]); await sleep(500);
-  for (const tab of ['general', 'voice', 'look', 'perms', 'chats']) { await click(`#tab-${tab}`); await shot(`7-pequena-${tab}`); await audit(`janela pequena, ${tab}`); }
+  for (const tab of ['general', 'voice', 'wake', 'look', 'perms', 'chats']) { await click(`#tab-${tab}`); await shot(`7-pequena-${tab}`); await audit(`janela pequena, ${tab}`); }
   await click('#open-plugins'); await shot('7-pequena-plugins'); await audit('janela pequena, plugins');
   await click('#plugins-back'); await shot('7-pequena-conversa'); await audit('janela pequena, conversa');
   await click('#side-toggle'); await shot('7-pequena-barra'); await audit('janela pequena, barra aberta'); await click('#side-veil');
@@ -138,4 +166,4 @@ app.whenReady().then(async () => {
   check(!errors.length, `sem erros na interface ${errors.join('; ')}`);
   log('UI OK'); app.quit();
 }).catch(async (e) => { log('UI FALHOU', e.message); const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('index.html')); if (w) { fs.writeFileSync(path.join(data, 'falha.png'), (await w.webContents.capturePage()).toPNG()); log(await w.webContents.executeJavaScript(`document.getElementById('log').innerText`)); } app.exit(1); });
-require('../src/main.js');
+require('./enter'); require('../src/main.js');

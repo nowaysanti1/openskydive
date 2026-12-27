@@ -2,7 +2,7 @@
 .sprite { position: absolute; width: 0; height: 0; }
 symbol, #side svg, .icon svg, .card svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .solid { fill: currentColor; fill-rule: evenodd; stroke: currentColor; stroke-width: .7; stroke-linejoin: round; }
-body { overflow: hidden; }
+html { overflow: hidden; } body { position: relative; overflow: clip; } /* só as vistas é que se deslocam; a app nunca sai do sítio */
 .app { display: flex; height: 100%; }
 .views { flex: 1; min-width: 0; height: 100%; }
 .views > main { height: 100%; }
@@ -22,7 +22,7 @@ body { overflow: hidden; }
 .side-top b { flex: 1; font: 600 17px Bahnschrift, "Segoe UI", sans-serif; white-space: nowrap; }
 .side-main { display: flex; flex-direction: column; gap: 2px; }
 .side-main button { display: flex; align-items: center; gap: 12px; padding: 9px 11px; text-align: left; white-space: nowrap; }
-#open-plugins[aria-current=page] { background: color-mix(in srgb, var(--text) 10%, transparent); }
+#side .side-main [aria-current=page] { background: color-mix(in srgb, var(--text) 10%, transparent); }
 #chat-query { margin: 4px 2px 6px; padding: 8px 10px; }
 .recent { flex: 1; min-height: 0; overflow-y: auto; margin-top: 14px; }
 .recent h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 4px 11px; }
@@ -86,6 +86,7 @@ kbd { font: 15px "Segoe UI", sans-serif; padding: 6px 12px; border: 1px solid va
 .link.danger { color: var(--bad); }
 #model-row { margin: 0 0 28px; }
 .level { display: flex; flex: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.level label { position: relative; }
 .level input { position: absolute; opacity: 0; pointer-events: none; }
 .level span { display: block; padding: 7px 12px; font-size: 14.5px; cursor: pointer; white-space: nowrap; }
 .level label + label span { border-left: 1px solid var(--line); }
@@ -145,3 +146,92 @@ textarea { font: inherit; color: inherit; background: var(--panel); border: 1px 
   .setup-end { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Festas: a neve fica por baixo de tudo e não apanha cliques */
+#snow { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .3; }
+#snow[data-fall=petals] { opacity: .5; }
+#snow[data-fall=bats] { opacity: .32; }
+#party[aria-pressed=true] { color: var(--sky-text); }
+#say-row input { width: 200px; min-width: 0; flex: 1; }
+.side-top img:not([src$="logo.svg"]) { width: 34px; height: 34px; margin: -4px; }
+
+/* Modo deus */
+#god-number { display: block; font: 600 30px/1.3 Bahnschrift, "Segoe UI", sans-serif; letter-spacing: .12em; user-select: text; margin-top: 8px; }
+#god-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+#god-buttons .primary { font-size: 15px; padding: 9px 16px; }
+#god-people { margin-top: 20px; }
+#god-people h3 { font-size: 16px; margin: 0 0 6px; }
+#god-list, .people { list-style: none; margin: 0 0 14px; padding: 0; }
+#god-list li, .people li { display: flex; align-items: center; justify-content: space-between; min-height: 38px; overflow-wrap: anywhere; }
+#god-find label { display: block; margin-bottom: 6px; }
+.god-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.god-row input { flex: 1; min-width: 160px; }
+#god-found { margin: 10px 0; }
+#god-add { margin-top: 12px; }
+#god [hidden] { display: none !important; }
+
+/* Vozes conhecidas */
+#known-form > label:first-child { display: block; margin-bottom: 6px; }
+#known-name { width: 100%; box-sizing: border-box; }
+#known-form .buttons, #known-read .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+#known-text { font-size: 21px; line-height: 1.4; margin: 6px 0 12px; }
+#known-meter { width: 100%; }
+#known-list { margin-top: 14px; }
+.people .buttons { display: flex; gap: 8px; }
+#known [hidden] { display: none !important; }
+
+/* Modo Gaming */
+.in-game *, .in-game *::before, .in-game *::after { animation: none !important; transition: none !important; }
+#side #open-gaming.lit { color: var(--suit); }
+#game-gain:empty, #game-state:empty { display: none; }
+#game-list li { justify-content: stretch; }
+#game-list label { flex: 1; margin: 0; }
+#gaming fieldset { margin-top: 26px; }
+
+/* Ficheiros na conversa */
+.files { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.files li { display: grid; grid-template-columns: 18px 44px minmax(0, 1fr); gap: 8px; align-items: start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; }
+.files li > b { font: 600 15px Bahnschrift, "Segoe UI", sans-serif; color: var(--suit); }
+.files .kind { font-size: 11.500px; font-weight: 600; text-align: center; padding: 2px 0; border-radius: 5px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.files strong { display: block; font-weight: 500; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.files small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.files .acts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; }
+.files .acts button { padding: 2px 0; font-size: 14px; }
+.files.old { opacity: .75; }
+.files.old li > b { visibility: hidden; }
+#file-folders:empty { display: none; }
+
+/* Modo tradutor */
+.said { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--suit); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.said p { margin: 0; overflow-wrap: anywhere; }
+.said .first { color: var(--muted); font-size: 14px; }
+.said .second { margin: 3px 0 5px; font-size: 22px; line-height: 1.3; }
+#translate[aria-pressed=true] { background: color-mix(in srgb, var(--suit) 20%, transparent); }
+
+/* Primeira abertura, em passos; versões novas; procurar nas definições */
+.setup:not(.first) #pane-ready, .first .later, .first #find-box { display: none; }
+.first[data-step="1"] .pane:not(#pane-general), .first[data-step="2"] .pane:not(#pane-brain), .first[data-step="3"] .pane:not(#pane-ready) { display: none; }
+.first[data-step="3"] #pane-ready { display: block; }
+.first:not([data-step="1"]) .lead { display: none; }
+#guide { margin: 6px 0 18px; } #guide p { margin: 0; } #guide h2 { margin: 2px 0 0; outline: none; }
+#guide-speech { width: 100%; height: 8px; accent-color: var(--suit); }
+#find-box { position: relative; margin-bottom: 14px; } #find-setting { width: 100%; }
+#found { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+#found:empty { display: none; }
+#found button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); text-align: left; }
+#found button:hover, #found button:focus-visible { background: color-mix(in srgb, var(--text) 9%, transparent); }
+#found b { font-weight: 500; } #found small { color: var(--muted); }
+.hit { border-radius: 8px; animation: hit 2.2s ease-out; }
+@keyframes hit { 0%, 60% { box-shadow: 0 0 0 3px var(--mark); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.notes { white-space: pre-line; overflow-wrap: anywhere; margin: 10px 0; padding: 12px 14px; border-radius: 10px; font-size: 14px; background: color-mix(in srgb, var(--text) 5%, transparent); max-height: 260px; overflow-y: auto; }
+
+/* ---------- conta ---------- */
+#pane-account form > label:not(.option) { display: block; margin: 14px 0 6px; } #pane-account form input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+#pane-account details { margin: 10px 0; border-top: 1px solid var(--line); padding-top: 12px; } #pane-account summary { cursor: pointer; }
+#acc-code-text { display: block; font: 600 20px/1.6 Consolas, monospace; letter-spacing: .04em; text-align: center; padding: 14px; margin: 14px 0; border: 1px dashed var(--mark); border-radius: 12px; user-select: all; overflow-wrap: anywhere; }
+#acc-mail { overflow-wrap: anywhere; } #pane-account form[hidden], #acc-me[hidden] { display: none; }
+/* Enquanto há um código por guardar, só se vê o código. */
+#acc-code { position: fixed; inset: 0; z-index: 15; margin: 0; padding: 8vh max(24px, calc(50vw - 300px)); overflow-y: auto; background: var(--night); }
+#acc-code h2 { font: 600 24px Bahnschrift, "Segoe UI", sans-serif; margin: 0 0 8px; } #acc-code-text:focus { outline: none; }
+#acc-code[hidden] { display: none; }
+#acc-move { margin-top: 34px; }

@@ -32,7 +32,8 @@ function renderPlugins() {
   const cards = pluginView.builtin.map(({ id, on }) => pluginCard({
     id, on, icon: id, title: t(`pl_${id}`), text: t(`pd_${id}`), hint: t(`pn_${id}`),
     rows: id === 'notes' ? pluginView.notes.map((n) => row(n.text, iconButton('trash', 'tip_noteDelete', n.text, async () => { pluginView = await sky.removeNote(n.id); renderPlugins(); })))
-      : id === 'timers' ? pluginView.timers.map((x) => row(`${new Date(x.due).toLocaleTimeString(config.language === 'en' ? 'en-GB' : 'pt-PT', { hour: '2-digit', minute: '2-digit' })}${x.label ? `  ${x.label}` : ''}`, iconButton('trash', 'tip_timerCancel', x.label, async () => { pluginView = await sky.cancelTimer(x.id); renderPlugins(); }))) : null,
+      : id === 'timers' ? pluginView.timers.map((x) => row(`${new Date(x.due).toLocaleTimeString(config.language === 'en' ? 'en-GB' : 'pt-PT', { hour: '2-digit', minute: '2-digit' })}${x.label ? `  ${x.label}` : ''}`, iconButton('trash', 'tip_timerCancel', x.label, async () => { pluginView = await sky.cancelTimer(x.id); renderPlugins(); })))
+      : id === 'reminders' ? pluginView.reminders.map((x) => row(`${new Date(x.due).toLocaleString(config.language === 'en' ? 'en-GB' : 'pt-PT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${x.repeat !== 'none' ? ` (${t(`rep_${x.repeat}`)})` : ''}  ${x.label || (x.alarm ? t('alarmWord') : '')}`, iconButton('trash', 'tip_reminderDelete', x.label, async () => { pluginView = await sky.cancelTimer(x.id); renderPlugins(); }))) : null,
   }));
   cards.push(...pluginView.custom.map((m) => {
     const ask = make('select', {}, new Option(t('askAlways'), 'ask', false, m.ask === 'ask'), new Option(t('askReads'), 'auto', false, m.ask === 'auto'));
@@ -49,8 +50,7 @@ function renderPlugins() {
 }
 async function openPlugins() {
   leaveTalk();
-  $('setup').hidden = true; $('plugins').hidden = false; stopMicTest();
-  $('open-plugins').setAttribute('aria-current', 'page');
+  showPage('plugins'); stopMicTest();
   tuck(); renderChats();
   pluginView = await sky.plugins();
   renderPlugins();

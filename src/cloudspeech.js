@@ -28,7 +28,7 @@ const transcribe = {
     return (await r.json()).text;
   },
   async grok({ key, pcm, lang, signal }) {
-    const r = await request('https://api.grok.com/v1/stt', {
+    const r = await request('https://api.x.ai/v1/stt', {
       method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form(lang ? [['language', lang]] : [], encodeWav(pcm)), signal: limit(signal, 20_000),
     });
     return (await r.json()).text;
@@ -59,7 +59,7 @@ const speak = {
     return Buffer.from(await r.arrayBuffer());
   },
   async grok({ key, text, lang, voice, signal }) {
-    const r = await request('https://api.grok.com/v1/tts', {
+    const r = await request('https://api.x.ai/v1/tts', {
       method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, signal: limit(signal, 20_000),
       body: JSON.stringify({ text, voice_id: voice || VOICES.grok[0], language: lang === 'pt' ? 'pt-PT' : 'en' }),
     });

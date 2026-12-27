@@ -45,7 +45,9 @@ class SentenceSplitter {
 }
 
 // O Whisper inventa etiquetas como "[Música]" quando só há ruído.
-const isNoise = (text) => !/[\p{L}\p{N}]/u.test(text.replace(/[\[(*♪][^\])*♪]*[\])*♪]/g, ''));
+// O Whisper escreve sempre qualquer coisa: isto é o que ele inventa quando não há palavras.
+const INVENTED = /^\W*(?:you|(?:beep\W*)+|(?:boom\W*)+|thanks for watching|obrigad[oa] por assistir(?:em)?|legendas pela comunidade (?:de )?amara\.org)\W*$/i;
+const isNoise = (text) => INVENTED.test(text) || !/[\p{L}\p{N}]/u.test(text.replace(/[\[(*♪][^\])*♪]*[\])*♪]/g, ''));
 
 function encodeWav(pcm, rate = 16000) {
   const buf = Buffer.alloc(44 + pcm.length * 2);
@@ -59,4 +61,34 @@ function encodeWav(pcm, rate = 16000) {
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9+]+/g, ' ').trim();
 // "para", "stop": interrompe tudo, sem passar pela IA.
 const isStop = (text) => /^(?:nao )?(?:para|para la|para ja|para agora|para tudo|para com isso|stop|stop it|stop now|chega|cancela|cancel|quieto|freeze)$/.test(norm(text));
-module.exports = { norm, isStop, detectLang, forSpeech, SentenceSplitter, isNoise, encodeWav };
+// Um “sim” ou um “não” dito por cima da resposta é da pessoa, mesmo que a app tenha acabado de dizer essa palavra.
+const isYesNo = (s) => /^(?:sim|nao|claro|ok|pode ser|podes|yes|yeah|yep|no|nope|sure)(?: (?:sim|nao|por favor|obrigado|obrigada|please|thanks|podes|pode ser))?$/.test(norm(s));
+// A resposta em voz alta fica antes de uma linha com ---; o resto é só para ler. push(texto) devolve [dizer, mostrar, acabou de mudar].
+class ScreenSplitter {
+  constructor() { this.held = ''; this.below = false; this.start = true; }
+  push(text) {
+    if (this.below) return ['', text, false];
+    this.held += text;
+    const m = /(^|\n)[ \t]*-{3,}[ \t]*\n/.exec(this.held);
+    if (m && (m[1] || this.start)) { const aloud = this.held.slice(0, m.index), below = this.held.slice(m.index + m[0].length); this.held = ''; this.below = true; return [aloud, below, true]; }
+    const tail = /(?:^|\n)[ \t]*-*[ \t]*$/.exec(this.held), cut = tail && (this.start || tail[0].startsWith('\n')) ? tail.index : this.held.length;
+    const aloud = this.held.slice(0, cut); this.held = this.held.slice(cut); if (aloud) this.start = false;
+    return [aloud, '', false];
+  }
+  flush() { const s = /^\s*-{3,}\s*$/.test(this.held) ? '' : this.held; this.held = ''; return s; }
+}
+// A IA às vezes começa por explicar o que julga ter ouvido ("a cor" likely "agora"). Isso é dela, não é resposta. Só atrasa respostas que comecem por aspas.
+const Q = '["“”«»]', GUESS = new RegExp(`^\\s*${Q}[^"“”«»\\n]{1,80}${Q}\\s*(?:is |was |deve |é |era )?(?=likely|probably|presumably|should be|provavelmente|talvez|ser)(?:likely|probably|presumably|should be|provavelmente|talvez)?(?: (?:is|be|means|meant|to be|ser|é|era|seja))?\\s*(?:ser )?${Q}[^"“”«»\\n]{1,80}${Q}\\s*[.,;:]?\\s*`, 'i');
+async function* noGuess(stream) {
+  let held = '', open = true;
+  for await (const ev of stream) {
+    if (!open || typeof ev.text !== 'string') { if (open && held && !ev.by) { yield { text: held }; held = ''; open = false; } yield ev; continue; }
+    held += ev.text; if (!held.trim()) continue;
+    const m = GUESS.exec(held);
+    if (m && m[0].length === held.length) continue; // ainda pode vir mais pontuação
+    if (!m && new RegExp(`^\\s*${Q}`).test(held) && held.length < 200 && !/\n/.test(held.trim())) continue;
+    open = false; yield { ...ev, text: m ? held.slice(m[0].length) : held }; held = '';
+  }
+  if (held) yield { text: held.replace(GUESS, '') };
+}
+module.exports = { noGuess, isYesNo, ScreenSplitter, norm, isStop, detectLang, forSpeech, SentenceSplitter, isNoise, encodeWav };

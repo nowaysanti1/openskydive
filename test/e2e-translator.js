@@ -1,0 +1,37 @@
+'use strict';
+// Modo tradutor na app real, com um microfone falso (frase portuguesa) e IA simulada: ouvir, traduzir, dizer na outra língua, não se ouvir a si própria, sair.
+// Uso: electron test/e2e-translator.js <pasta> <ficheiro .wav com uma frase>
+const { app, BrowserWindow, safeStorage, globalShortcut } = require('electron');
+const fs = require('node:fs'), path = require('node:path');
+const data = path.resolve(process.argv[2]); fs.mkdirSync(data, { recursive: true }); process.env.OPENSKYDIVE_DATA = data; process.env.OPENSKYDIVE_CHROME = 'off';
+app.commandLine.appendSwitch('use-fake-device-for-media-stream'); app.commandLine.appendSwitch('use-fake-ui-for-media-stream'); app.commandLine.appendSwitch('use-file-for-fake-audio-capture', path.resolve(process.argv[3]));
+Object.defineProperty(app, 'isPackaged', { value: true }); app.setLoginItemSettings = () => {}; app.getLoginItemSettings = () => ({ openAtLogin: false, launchItems: [] }); globalShortcut.register = () => true;
+const { WinHelper } = require('../src/winhelper'), real = WinHelper.prototype.call, spoken = [];
+WinHelper.prototype.call = function (op, a) { if (op === 'tts') spoken.push([a.voice, a.text]); if (op === 'calls') return Promise.resolve(true); if (['apps', 'windows'].includes(op)) return Promise.resolve([]); if (!['voices', 'tts', 'gpus'].includes(op)) throw new Error(`o teste não deixa: ${op}`); return real.call(this, op, a); };
+const OUT = { pt: ['Onde fica a estação de comboios?', 'EN|Where is the train station?'], en: ['It is next to the bank.', 'PT|Fica ao lado do banco.'] }; let hear = 'pt', heard = 0, broken = false;
+const sent = [], realFetch = globalThis.fetch, sse = (c) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\ndata: [DONE]\n\n`);
+globalThis.fetch = async (url, o = {}) => {
+  url = String(url); if (!url.includes('api.groq.com')) return realFetch(url, o); if (url.endsWith('/transcriptions')) { heard++; return new Response(JSON.stringify({ text: OUT[hear][0] })); }
+  const b = JSON.parse(o.body); sent.push(b); if (broken) return new Response('{}', { status: 500 }); const x = /<said>([^]*)<\/said>/.exec(b.messages.at(-1).content)?.[1]; return sse(Object.values(OUT).find((p) => p[0] === x)?.[1] || (/bom dia/.test(x) ? 'EN|Good morning' : 'Resposta normal.'));
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), wait = async (what, fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) { console.log('ok:', what); return; } await sleep(50); } throw new Error(`Demorou demais: ${what}`); }, check = (ok, what) => { if (!ok) throw new Error(what); console.log('ok:', what); };
+app.whenReady().then(async () => {
+  fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ language: 'pt', provider: 'groq', ready: { groq: true }, models: { groq: 'openai/gpt-oss-120b' }, hearing: 'auto', voice: 'windows', wakeMode: 'wake', wakeWord: 'jarvis', season: 'never', keys: { groq: safeStorage.encryptString('gsk_teste').toString('base64') } }));
+  const find = (f) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes(f)); await wait('janela', () => find('index.html'), 20000);
+  const w = find('index.html'), errors = []; w.webContents.setAudioMuted(true); w.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
+  const js = (c) => w.webContents.executeJavaScript(c), el = (id) => js(`document.getElementById('${id}').textContent`), log = () => el('log'), shot = async (n) => { await sleep(400); fs.writeFileSync(path.join(data, `${n}.png`), (await w.webContents.capturePage()).toPNG()); };
+  const say = (s) => js(`document.getElementById('type').value=${JSON.stringify(s)};document.getElementById('type-form').requestSubmit()`), calm = async () => { await sleep(200); await wait('sossega', () => js(`!['speaking','thinking','transcribing'].includes(state)`), 40000); };
+  await wait('conversa', () => js(`!document.getElementById('talk').hidden`), 60000); w.setContentSize(1180, 760); w.showInactive();
+  await say('Como se diz bom dia em inglês?'); await wait('uma frase só', async () => /Good morning/.test(await log())); await calm(); const en = spoken.at(-1)[0];
+  await wait('pronta a ouvir', () => js(`micOn && !['loading'].includes(state)`), 60000); await js(`document.getElementById('translate').click()`); await wait('liga', () => js(`translator.on`)); /* o microfone falso começa logo a falar: o estado pode já ser “A traduzir” */
+  check(/vai para a IA Groq/.test(await log()), 'avisa para onde vai o que se diz'); check(await js(`document.getElementById('translate').getAttribute('aria-pressed')`) === 'true', 'botão ligado');
+  await wait('ouve sem palavra de ativação e traduz', () => js(`[...document.querySelectorAll('.said .second')].some(x=>x.textContent==='Where is the train station?')`), 40000); await wait('diz em inglês', () => spoken.some((x) => x[1] === 'Where is the train station?')); check(spoken.at(-1)[0] === en, 'com a voz inglesa'); hear = 'en';
+  await wait('e a resposta em português', () => js(`[...document.querySelectorAll('.said .second')].some(x=>x.textContent==='Fica ao lado do banco.')`), 40000); await wait('diz em português', () => spoken.some((x) => x[1] === 'Fica ao lado do banco.')); check(spoken.at(-1)[0] !== en, 'com a voz portuguesa'); await js('setMic(false)'); await calm(); await shot('1-tradutor');
+  check(sent.every((b) => !b.tools), 'a traduzir, a IA não tem ferramentas'); let n = sent.length; await js(`document.querySelector('.said button').click()`); await wait('ouvir outra vez', () => spoken.filter((x) => x[1] === 'Where is the train station?').length >= 2); check(sent.length === n, 'sem gastar a IA'); await calm();
+  await say('Abre o Spotify'); await wait('uma ordem também só se traduz', () => sent.length === n + 1); await calm(); check(!/Spotify está aberto|Abri Spotify/.test(await log()), 'não a cumpriu');
+  broken = true; await say('Quanto custa?'); await wait('se falha, diz', async () => /Não consegui traduzir esta frase/.test(await log()), 40000); broken = false; await calm(); await shot('2-falhou');
+  const chats = fs.existsSync(path.join(data, 'chats')) ? fs.readdirSync(path.join(data, 'chats')).map((f) => safeStorage.decryptString(fs.readFileSync(path.join(data, 'chats', f)))).join() : ''; check(!/estação|station|banco/.test(chats), 'nada disto ficou no histórico');
+  w.setContentSize(420, 640); await sleep(300); check(await js(`document.documentElement.scrollWidth<=innerWidth`), 'cabe na janela pequena'); await shot('3-pequena'); await say('Sai do modo tradutor'); await wait('sai', async () => !/Modo tradutor|A traduzir/.test(await el('status')) && await js('!translator.on')); await calm();
+  n = sent.length; await say('Olá'); await wait('volta a conversar', async () => sent.length > n && sent.at(-1).messages.length > 1); check(!errors.length, `sem erros na janela ${errors.join(' | ')}`); console.log('ouviu', heard, 'vezes'); console.log('TUDO OK'); app.quit();
+}).catch(async (e) => { console.log('FALHOU', e.message); try { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('index.html')); console.log(await w.webContents.executeJavaScript(`state+' '+micOn+'\\n'+[...document.querySelectorAll('#log > *')].slice(-8).map(p=>p.textContent).join('\\n')`), JSON.stringify(spoken)); } catch {} app.exit(1); });
+require('./enter'); require('../src/main.js');

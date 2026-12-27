@@ -1,5 +1,10 @@
 'use strict';
 const { norm } = require('./text');
+const { pcOrder } = require('./pccontrol');
+const { statusOrder } = require('./pcstatus');
+const { gamingOrder } = require('./gaming');
+const { translatorOrder } = require('./translator');
+const { reminderOrder } = require('./plugins/reminders');
 // Ordens reconhecidas sem IA, para o modo local: imediatas e fiáveis, ao contrário de um modelo pequeno.
 const clean = (s) => s.replace(/^[\s"“”'«»]+|[\s"“”'«».,!?…]+$/g, '').replace(/^(o|a|os|as|the|my|meu|minha)\s+/i, '').replace(/[,\s]+(por favor|se faz favor|please|now|agora)$/i, '').trim();
 const LEAD = /^(?:(?:ok|olha|então|e|and|then|depois|hey|please|por favor|se faz favor)[, ]+)*(?:(?:podes|consegues|quero que|can you|could you|i want you to)\s+)?(?:please\s+|por favor\s+)?/i;
@@ -89,7 +94,7 @@ function plugin(s, raw) {
   }
   if (/^(?:cancela|apaga|para|cancel|stop) (?:o |the )?(?:temporizador|alarme|timer)$/i.test(s)) return { name: 'timer', input: { action: 'cancel' } };
   if (/^(?:quanto (?:tempo )?falta|how (?:long|much time) (?:is )?left)\b/i.test(s) || /^(?:que|quais|what) (?:temporizadores|timers)\b/i.test(s)) return { name: 'timer', input: { action: 'list' } };
-  if ((m = /^(?:toma nota|anota|aponta|nota|take a note|note(?: down)?)(?:\s+(?:que|de que|that))?\s*[:,]?\s+(.+)$/i.exec(s))) return { name: 'notes', input: { action: 'add', text: m[1] } };
+  if ((m = /^(?:(?:toma|guarda|cria|escreve|faz|adiciona)(?:-me)? (?:uma )?nota|anota|aponta|nota|(?:take|save|add|make|write)(?: me)? a note|note(?: down)?)(?:\s+(?:que|de que|de(?=\s+\S+[aeiô]r\b)|a dizer(?: que)?|that|saying))?\s*[:,]?\s+(.+)$/i.exec(s))) return { name: 'notes', input: { action: 'add', text: m[1] } };
   if (/^(?:(?:lê|le|mostra|diz)(?:-me)? (?:as )?(?:minhas )?notas|que notas tenho|quais são as minhas notas|(?:read|show)(?: me)? my notes|what are my notes)$/i.test(s)) return { name: 'notes', input: { action: 'list' } };
   if ((m = /^(?:apaga|elimina|delete) (?:a |the )?(?:nota|note)\s+(?:de |do |da |sobre |about )?(.+)$/i.exec(s))) return { name: 'notes', input: { action: 'delete', text: m[1] } };
   if ((m = /^(?:(?:que|como (?:está|vai estar) o|qual (?:é )?(?:a previsão d)?o)\s*tempo(?: (?:faz|está|vai fazer|vai estar))?|(?:what(?:'s| is) the|how(?:'s| is) the) weather(?: like)?|vai chover)\b\s*(hoje|amanhã|today|tomorrow)?\s*(?:em|no|na|in)\s+(.+?)(?:\s+(hoje|amanhã|agora|today|tomorrow|now))?$/i.exec(s)))
@@ -112,7 +117,7 @@ function one(raw) {
   if (V.time.test(s)) return { name: 'current_time', input: {} };
   if ((m = V.remember.exec(s))) return { name: 'remember', input: { fact: clean(m[1]) } };
   if ((m = V.about.exec(s)) && !/\?\s*$/.test(raw)) return { name: 'remember', input: { fact: m[1].trim() } };
-  const p = plugin(s, raw);
+  const p = plugin(s, raw) || reminderOrder(s) || pcOrder(s) || statusOrder(s) || gamingOrder(s) || translatorOrder(s);
   if (p) return p;
   const c = control(s);
   if (c) return c;
@@ -143,38 +148,41 @@ function parseCommands(text) {
 const SAY = {
   pt: {
     open_app: 'Já está, {0} está aberto.', close_app: 'Fechei {0}.', minimize_app: 'Minimizei {0}.', open_website: 'Abri {0}.', show_search_results: 'Tens {0} no ecrã.', media_control: 'Feito.',
-    set_wake_phrase: 'Feito. A partir de agora chama-me com {0}.', remember: 'Fica guardado.', click: 'Feito.', show_numbers: 'Diz-me o número.', type_text: 'Escrito.', press_key: 'Feito.', move_mouse: 'Feito.', scroll: 'Feito.',
+    set_wake_phrase: 'Feito. A partir de agora chama-me com {0}.', remember: 'Fica guardado.', open_file: 'Já está, {0} está aberto.', move_file: 'Já mudei {0} de pasta.', trash_file: '{0} está na Reciclagem.', click: 'Feito.', show_numbers: 'Diz-me o número.', type_text: 'Escrito.', press_key: 'Feito.', move_mouse: 'Feito.', scroll: 'Feito.',
     confirmreal: 'Este programa só aceita com o teu rato ou teclado verdadeiros, e isso interrompe-te por um momento. Posso usá-los?', changed: 'A página mudou entretanto, por isso não cliquei. Repete, por favor.', nochrome: 'A minha janela do Chrome não está aberta. Diz-me que site abrir.', notarget: 'Onde queres que clique?', noselection: 'Não há nada selecionado para copiar.', closed: 'A minha janela do Chrome foi fechada.', slow: 'A página não responde.', dialog: 'A página está a mostrar um aviso. Responde-lhe tu na minha janela do Chrome.',
     confirmdo: 'Posso mesmo fazer isto: {0}?', forbidden: 'Desligaste isso nas Permissões, em Definições.', pluginoff: 'O plugin {0} está desligado. Podes ligá-lo em Plugins.', pluginfail: 'O plugin {0} não respondeu.', noplace: 'Não encontrei essa terra. Qual é?', nonote: 'Não sei bem qual é a nota. Diz-me mais palavras dela.', notimer: 'Não há nenhum temporizador.', badtime: 'Esse tempo não dá. Pode ir de um segundo a sete dias.', play_youtube: 'Abri {0} no YouTube, na minha janela.',
     pick: 'Pus números no ecrã. Qual é?', nonumber: 'Esse número não está no ecrã.', confirmclick: 'Isto pode enviar, comprar ou apagar alguma coisa: {0}. Queres mesmo?', secret: 'Palavras-passe e cartões, só tu é que escreves.', nofield: 'O cursor não está num sítio para escrever. Diz-me primeiro onde clicar.', elevated: 'Essa janela está como administrador, não a posso controlar.', private: 'Essa é uma janela de segurança do Windows. Tens de ser tu.', nowindow: 'Não há nenhuma janela aberta para controlar.', nothing: 'Não encontrei nada onde clicar.', covered: 'Há alguma coisa a tapar esse sítio.', notfront: 'A janela mudou, por isso parei.', stopped: 'Parei.', set_user_name: 'Prazer, {0}. Vou lembrar-me do teu nome.', forget_user_name: 'Já esqueci o teu nome.', get_user_name: 'Chamas-te {0}.', open_admin: 'Já está, {0} está aberto como administrador.',
     badname: 'Não percebi o nome. Podes repetir?', noname: 'Ainda não me disseste o teu nome.', noadmin: 'Só abro como administrador se mo pedires.', declined: 'Está bem, não abri {0}.', cantadmin: '{0} não pode ser aberto como administrador.',
     notopen: '{0} não está aberto.', notfound: 'Não encontrei {0} neste PC.', hung: '{0} não responde. Queres que force o fecho? Podes perder o que não guardaste.', stillopen: 'Pedi a {0} para fechar, mas ainda está aberto. Vê se te pergunta alguma coisa no ecrã.',
-    protected: '{0} faz parte do Windows, não o posso forçar a fechar.', confirmwake: 'Percebi {0}. É isso?', badphrase: 'Essa frase é curta demais. Diz uma com pelo menos cinco letras.', nomemory: 'Isso não guardo.', other: 'Não consegui fazer isso com {0}.',
+    protected: '{0} faz parte do Windows, não o posso forçar a fechar.', confirmwake: 'Percebi {0}. É isso?', badphrase: 'Essa frase é curta demais. Diz uma com pelo menos cinco letras.', network: 'Para isso preciso de internet, e agora não consigo ligar-me.', nomemory: 'Isso não guardo.', other: 'Não consegui fazer isso com {0}.',
   },
   en: {
     open_app: 'Done, {0} is open.', close_app: 'Closed {0}.', minimize_app: 'Minimized {0}.', open_website: 'Opened {0}.', show_search_results: '{0} is on your screen.', media_control: 'Done.',
-    set_wake_phrase: 'Done. From now on, call me with {0}.', remember: "I'll remember that.", click: 'Done.', show_numbers: 'Tell me the number.', type_text: 'Typed.', press_key: 'Done.', move_mouse: 'Done.', scroll: 'Done.',
+    set_wake_phrase: 'Done. From now on, call me with {0}.', remember: "I'll remember that.", open_file: 'Done, {0} is open.', move_file: 'Moved {0}.', trash_file: '{0} is in the Recycle Bin.', click: 'Done.', show_numbers: 'Tell me the number.', type_text: 'Typed.', press_key: 'Done.', move_mouse: 'Done.', scroll: 'Done.',
     confirmreal: 'This program only accepts it with your real mouse or keyboard, which interrupts you for a moment. May I use them?', changed: 'The page changed meanwhile, so I did not click. Please say it again.', nochrome: 'My Chrome window is not open. Tell me which site to open.', notarget: 'Where should I click?', noselection: 'Nothing is selected to copy.', closed: 'My Chrome window was closed.', slow: 'The page is not answering.', dialog: 'The page is showing a message. Please answer it in my Chrome window.',
     confirmdo: 'May I really do this: {0}?', forbidden: 'You turned that off in Settings, under Permissions.', pluginoff: 'The {0} plugin is off. You can turn it on in Plugins.', pluginfail: 'The {0} plugin did not respond.', noplace: "I couldn't find that town. Which one is it?", nonote: "I'm not sure which note. Tell me more of its words.", notimer: 'There is no timer.', badtime: 'That time does not work. It can be from one second to seven days.', play_youtube: 'Opened {0} on YouTube, in my window.',
     pick: 'I put numbers on screen. Which one?', nonumber: "That number isn't on screen.", confirmclick: 'This may send, buy or delete something: {0}. Are you sure?', secret: 'Only you type passwords and card numbers.', nofield: "The cursor isn't in a text field. Tell me where to click first.", elevated: "That window runs as administrator, so I can't control it.", private: 'That is a Windows security window. You have to do it.', nowindow: 'There is no open window to control.', nothing: "I couldn't find anything to click.", covered: 'Another window is covering that spot.', notfront: 'The window changed, so I stopped.', stopped: 'Stopped.', set_user_name: "Nice to meet you, {0}. I'll remember your name.", forget_user_name: "I've forgotten your name.", get_user_name: 'Your name is {0}.', open_admin: 'Done, {0} is open as administrator.',
     badname: "I didn't catch the name. Can you repeat it?", noname: "You haven't told me your name yet.", noadmin: 'I only open things as administrator when you ask.', declined: "Okay, I didn't open {0}.", cantadmin: "{0} can't be opened as administrator.",
     notopen: "{0} isn't open.", notfound: "I couldn't find {0} on this PC.", hung: '{0} is not responding. Should I force it to close? You may lose unsaved work.', stillopen: 'I asked {0} to close, but it is still open. Check if it is asking you something.',
-    protected: "{0} is part of Windows, so I can't force it to close.", confirmwake: 'I heard {0}. Is that right?', badphrase: 'That phrase is too short. Use at least five letters.', nomemory: "I don't save that.", other: "I couldn't do that with {0}.",
+    protected: "{0} is part of Windows, so I can't force it to close.", confirmwake: 'I heard {0}. Is that right?', badphrase: 'That phrase is too short. Use at least five letters.', network: "I need the internet for that, and I can't connect right now.", nomemory: "I don't save that.", other: "I couldn't do that with {0}.",
   },
 };
-async function runCommands(commands, runTool, lang) {
+async function runCommands(commands, runTool, lang, info = {}) { // info.by: que IA ajudou, se alguma
   const say = SAY[lang === 'en' ? 'en' : 'pt'];
-  const out = [];
+  const out = [], details = [];
   const again = waiting;
   waiting = [];
   for (const c of commands.flatMap((x) => (x.name === 'confirm' ? again : [x]))) {
     const r = await runTool(c.name, c.input);
-    if (r.error && ['hung', 'confirmwake', 'confirmclick', 'confirmreal', 'confirmdo'].includes(r.code)) waiting.push(c);
+    if (r.error && ['hung', 'confirmwake', 'confirmclick', 'confirmreal', 'confirmdo', 'confirmsend'].includes(r.code)) waiting.push(r.again || c);
+    if (r.details) details.push(r.details); if (r.by) info.by = r.by;
     if (r.say) { out.push(r.say[lang === 'en' ? 'en' : 'pt']); continue; }
     if (c.name === 'current_time') { out.push(new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'pt-PT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.'); continue; }
     const what = r.phrase || r.label || c.input.name || c.input.query || c.input.url || c.input.phrase || '';
     out.push((say[r.error ? r.code || 'other' : r.action || c.name] || say.other).replace('{0}', what));
   }
-  return out.join(' ');
+  return out.join(' ') + (details.length ? `\f${details.join('\n')}` : ''); // depois do \f: só no ecrã
 }
-module.exports = { parseCommands, runCommands };
+// Um "sim" a uma pergunta feita sem a IA também se resolve sem ela. Qualquer outra frase desiste.
+function answer(text) { if (waiting.length && YES.test(text.trim()) && text.trim().split(/\s+/).length <= 5) return [{ name: 'confirm' }]; waiting = []; return null; }
+module.exports = { parseCommands, runCommands, answer, parsePlugin: plugin };

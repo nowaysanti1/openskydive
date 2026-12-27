@@ -8,14 +8,21 @@
 <link rel="stylesheet" href="side.css">
 </head>
 <body>
+<canvas id="snow" aria-hidden="true" hidden></canvas>
 <svg class="sprite" aria-hidden="true">
 <symbol id="i-gears" viewBox="0 0 24 24"><mask id="gap"><path fill="#fff" d="M0 0h24v24H0z"/><path d="M20.84 12.63L21.15 13.63L22.82 13.89L22.82 16.11L21.15 16.37L20.80 17.46L20.32 18.38L21.32 19.74L19.74 21.32L18.38 20.32L17.37 20.84L16.37 21.15L16.11 22.82L13.89 22.82L13.63 21.15L12.54 20.80L11.62 20.32L10.26 21.32L8.68 19.74L9.68 18.38L9.16 17.37L8.85 16.37L7.18 16.11L7.18 13.89L8.85 13.63L9.20 12.54L9.68 11.62L8.68 10.26L10.26 8.68L11.62 9.68L12.63 9.16L13.63 8.85L13.89 7.18L16.11 7.18L16.37 8.85L17.46 9.20L18.38 9.68L19.74 8.68L21.32 10.26L20.32 11.62z" fill="#000" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/></mask><g class="solid"><path mask="url(#gap)" d="M11.70 7.14L11.63 7.89L12.81 8.57L12.18 10.10L10.86 9.75L10.33 10.38L9.75 10.86L10.10 12.18L8.57 12.81L7.89 11.63L7.06 11.70L6.31 11.63L5.63 12.81L4.10 12.18L4.45 10.86L3.82 10.33L3.34 9.75L2.02 10.10L1.39 8.57L2.57 7.89L2.50 7.06L2.57 6.31L1.39 5.63L2.02 4.10L3.34 4.45L3.87 3.82L4.45 3.34L4.10 2.02L5.63 1.39L6.31 2.57L7.14 2.50L7.89 2.57L8.57 1.39L10.10 2.02L9.75 3.34L10.38 3.87L10.86 4.45L12.18 4.10L12.81 5.63L11.63 6.31zM4.20 7.1a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0z"/><path d="M20.84 12.63L21.15 13.63L22.82 13.89L22.82 16.11L21.15 16.37L20.80 17.46L20.32 18.38L21.32 19.74L19.74 21.32L18.38 20.32L17.37 20.84L16.37 21.15L16.11 22.82L13.89 22.82L13.63 21.15L12.54 20.80L11.62 20.32L10.26 21.32L8.68 19.74L9.68 18.38L9.16 17.37L8.85 16.37L7.18 16.11L7.18 13.89L8.85 13.63L9.20 12.54L9.68 11.62L8.68 10.26L10.26 8.68L11.62 9.68L12.63 9.16L13.63 8.85L13.89 7.18L16.11 7.18L16.37 8.85L17.46 9.20L18.38 9.68L19.74 8.68L21.32 10.26L20.32 11.62zM10.90 15a4.1 4.1 0 1 0 8.2 0a4.1 4.1 0 1 0 -8.2 0z"/></g></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 4c-4.700 0-8.500 3.200-8.500 7.200 0 2.300 1.200 4.300 3.200 5.600L6 20.500l4-2.200c.6.1 1.300.2 2 .2 4.700 0 8.500-3.200 8.500-7.300S16.700 4 12 4z"/><path d="M12 8.500v5.400M9.300 11.200h5.400"/></symbol>
+<symbol id="i-egg" viewBox="0 0 24 24"><path d="M12 3.500c4 0 6.500 6 6.500 10a6.500 6.500 0 0 1-13 0c0-4 2.500-10 6.500-10zM5.800 12.500l2.500 2 2.500-2 2.500 2 2.500-2 2.300 1.800"/></symbol>
+<symbol id="i-pumpkin" viewBox="0 0 24 24"><path d="M12 7.500c-9-3-10 12-4 12 1.500 0 2-.5 4-.5s2.500.5 4 .5c6 0 5-15-4-12zM12 7.500c0-2 .8-3.500 2.500-4M8 12.500l1.500-2 1.500 2zM13 12.500l1.500-2 1.500 2zM8.500 15.500c2 1.500 5 1.500 7 0"/></symbol>
+<symbol id="i-party" viewBox="0 0 24 24"><path d="M12 3.500l4.200 5.500h-2.200l4 5h-2.500l3 4.500H5.500l3-4.500H6l4-5H7.800zM12 18.500v2.500"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></symbol>
 <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.500v4M15 3.500v4M6.500 7.500h11v3.500a5.500 5.500 0 0 1-11 0zM12 16.500v4"/></symbol>
 <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="3.500"/><path d="M9.500 4.500v15"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/></symbol>
+<symbol id="i-pad" viewBox="0 0 24 24"><path d="M7.500 7h9a5 5 0 0 1 4.900 4.200l.9 5a2.300 2.300 0 0 1-4.100 1.800L16 15.500H8L5.800 18a2.300 2.300 0 0 1-4.100-1.800l.9-5A5 5 0 0 1 7.500 7zM8 9.500v3.600M6.200 11.300h3.600M15.500 10.200v.1M17.600 12.400v.1"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.500 7V4.500h5V7M7 7l.8 12.500h8.400L17 7M10.500 10.500v5.500M13.500 10.500v5.500"/></symbol>
 <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v10.500M7.500 10.500l4.500 4.500 4.500-4.500M5 19.500h14"/></symbol>
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5.500M11 6l-6 6 6 6"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z"/></symbol>
 <symbol id="i-spotify" viewBox="0 0 24 24"><path d="M5.500 9c4.500-1.400 9.500-1 13.500 1.200M6.500 12.700c3.800-1 7.700-.7 11 1M7.500 16.200c2.900-.7 5.700-.5 8.200.8"/></symbol>
@@ -23,28 +30,35 @@
 <symbol id="i-weather" viewBox="0 0 24 24"><circle cx="9" cy="8.500" r="3"/><path d="M9 2.700v1M3.200 8.500h1M4.900 4.400l.7.700M13.100 4.400l-.7.700M8.500 19.500h8.700a3.300 3.300 0 0 0 .3-6.600 5 5 0 0 0-9.500 1 2.900 2.900 0 0 0 .5 5.600z"/></symbol>
 <symbol id="i-notes" viewBox="0 0 24 24"><path d="M6 4h12v11l-5 5H6z"/><path d="M18 15h-5v5M9 8.500h6M9 12h4"/></symbol>
 <symbol id="i-timers" viewBox="0 0 24 24"><circle cx="12" cy="13.500" r="7"/><path d="M12 9.500v4l2.700 1.700M9.500 3.500h5"/></symbol>
+<symbol id="i-reminders" viewBox="0 0 24 24"><path d="M6.500 16.500V11a5.500 5.500 0 0 1 11 0v5.500l1.500 1.500H5zM10 20.500h4M12 3.500v2"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.700a2.400 2.400 0 1 1 3.500 2.200c-.8.4-1.200.9-1.200 1.800M12 16.600v.1"/></symbol>
 <symbol id="i-custom" viewBox="0 0 24 24"><path d="M10 4.500a2 2 0 0 1 4 0V6h4v4h1.500a2 2 0 0 1 0 4H18v4.500H6V14h1.500a2 2 0 0 0 0-4H6V6h4z"/></symbol>
 </svg>
 
 <div class="app" id="app">
 <aside id="side" hidden>
-  <div class="side-top"><img src="../assets/logo.svg" alt=""><b>OpenSkydive</b><button type="button" class="icon" id="side-toggle" data-tip="tip_side"><svg aria-hidden="true"><use href="#i-side"/></svg></button></div>
+  <div class="side-top"><img class="logo" src="../assets/logo.svg" alt=""><b>OpenSkydive</b><button type="button" class="icon" id="side-toggle" data-tip="tip_side"><svg aria-hidden="true"><use href="#i-side"/></svg></button></div>
   <nav class="side-main">
     <button type="button" id="new-chat" data-tip="tip_newChat"><svg aria-hidden="true"><use href="#i-chat"/></svg><span data-t="newChat"></span></button>
     <button type="button" id="find-chat" data-tip="tip_find" aria-expanded="false"><svg aria-hidden="true"><use href="#i-search"/></svg><span data-t="find"></span></button>
     <input id="chat-query" type="search" autocomplete="off" data-p="findHere" hidden>
+    <button type="button" id="open-gaming" data-tip="tip_gaming"><svg aria-hidden="true"><use href="#i-pad"/></svg><span data-t="gaming"></span></button>
     <button type="button" id="open-plugins" data-tip="tip_plugins"><svg aria-hidden="true"><use href="#i-plug"/></svg><span data-t="plugins"></span></button>
+    <button type="button" id="open-update" data-tip="tip_openUpdate" hidden><svg aria-hidden="true"><use href="#i-down"/></svg><span></span></button>
+    <button type="button" id="open-help" data-tip="tip_help"><svg aria-hidden="true"><use href="#i-help"/></svg><span data-t="help"></span></button>
   </nav>
   <div class="recent"><h2 data-t="recent"></h2><ul id="chats"></ul><p class="hint" id="chats-empty"></p></div>
-  <div class="me"><span id="initials" aria-hidden="true"></span><span class="me-text"><b id="me-name"></b><small id="who"></small></span><button type="button" class="icon" id="open-setup" data-tip="tip_settings"><svg aria-hidden="true"><use href="#i-gears"/></svg></button></div>
+  <div class="me"><span id="initials" aria-hidden="true"></span><span class="me-text"><b id="me-name"></b><small id="who"></small></span><button type="button" class="icon" id="party" data-tip="tip_partyOff" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#i-party"/></svg></button><button type="button" class="icon" id="open-setup" data-tip="tip_settings"><svg aria-hidden="true"><use href="#i-gears"/></svg></button></div>
 </aside>
 <button type="button" id="side-veil" tabindex="-1" aria-hidden="true" hidden></button>
 
 <div class="views">
 <main id="setup" class="setup" hidden>
-  <h1><img src="../assets/logo.svg" alt=""> <span id="setup-title">OpenSkydive</span></h1>
+  <h1><img class="logo" src="../assets/logo.svg" alt=""> <span id="setup-title">OpenSkydive</span></h1>
   <p class="lead" data-t="lead"></p>
-  <div class="tabs" role="tablist" id="tabs"><button type="button" role="tab" id="tab-general" aria-controls="pane-general" data-tab="general" data-t="tab_general" data-tip="tip_tab_general"></button><button type="button" role="tab" id="tab-brain" aria-controls="pane-brain" data-tab="brain" data-t="tab_brain" data-tip="tip_tab_brain"></button><button type="button" role="tab" id="tab-voice" aria-controls="pane-voice" data-tab="voice" data-t="tab_voice" data-tip="tip_tab_voice"></button><button type="button" role="tab" id="tab-wake" aria-controls="pane-wake" data-tab="wake" data-t="tab_wake" data-tip="tip_tab_wake"></button><button type="button" role="tab" id="tab-look" aria-controls="pane-look" data-tab="look" data-t="tab_look" data-tip="tip_tab_look"></button><button type="button" role="tab" id="tab-perms" aria-controls="pane-perms" data-tab="perms" data-t="tab_perms" data-tip="tip_tab_perms"></button><button type="button" role="tab" id="tab-chats" aria-controls="pane-chats" data-tab="chats" data-t="tab_chats" data-tip="tip_tab_chats"></button></div>
+  <div id="guide" hidden><p id="guide-step" class="hint"></p><h2 id="guide-title" tabindex="-1"></h2></div>
+  <div id="find-box"><input id="find-setting" type="search" autocomplete="off" spellcheck="false" data-p="findSetting"><ul id="found" hidden></ul><p class="hint" id="found-none" data-t="foundNone" role="status" hidden></p></div>
+  <div class="tabs" role="tablist" id="tabs"><button type="button" role="tab" id="tab-general" aria-controls="pane-general" data-tab="general" data-t="tab_general" data-tip="tip_tab_general"></button><button type="button" role="tab" id="tab-brain" aria-controls="pane-brain" data-tab="brain" data-t="tab_brain" data-tip="tip_tab_brain"></button><button type="button" role="tab" id="tab-voice" aria-controls="pane-voice" data-tab="voice" data-t="tab_voice" data-tip="tip_tab_voice"></button><button type="button" role="tab" id="tab-wake" aria-controls="pane-wake" data-tab="wake" data-t="tab_wake" data-tip="tip_tab_wake"></button><button type="button" role="tab" id="tab-look" aria-controls="pane-look" data-tab="look" data-t="tab_look" data-tip="tip_tab_look"></button><button type="button" role="tab" id="tab-perms" aria-controls="pane-perms" data-tab="perms" data-t="tab_perms" data-tip="tip_tab_perms"></button><button type="button" role="tab" id="tab-chats" aria-controls="pane-chats" data-tab="chats" data-t="tab_chats" data-tip="tip_tab_chats"></button><button type="button" role="tab" id="tab-account" aria-controls="pane-account" data-tab="account" data-t="tab_account" data-tip="tip_tab_account"></button></div>
 
 <section class="pane" id="pane-general" role="tabpanel" aria-labelledby="tab-general">
   <fieldset>
@@ -61,12 +75,31 @@
     <legend><label for="user-name" data-t="userName"></label></legend>
     <input id="user-name" class="field" maxlength="40" autocomplete="off" spellcheck="false">
     <p class="hint" id="name-hint" role="status"></p>
+    <div class="option" id="say-row"><label for="user-say" data-t="userSay"></label><span class="buttons"><input id="user-say" maxlength="60" autocomplete="off" spellcheck="false" data-ph="userSayExample"><button type="button" class="secondary" id="try-name" data-t="listen" data-tip="tip_tryName"></button></span></div>
   </fieldset>
 
   <fieldset>
     <legend data-t="startup"></legend>
     <label class="option check"><span data-t="openAtStartup"></span><input type="checkbox" id="opt-startup"></label>
     <p class="hint" id="startup-hint" role="status"></p>
+  </fieldset>
+
+  <fieldset id="updates" class="later">
+    <legend data-t="updates"></legend>
+    <p class="hint" id="update-now"></p>
+    <label class="option check"><span data-t="updateAuto"></span><input type="checkbox" id="opt-updates"></label>
+    <p class="hint" data-t="updateHint"></p>
+    <p class="notes" id="update-notes" hidden></p>
+    <div class="buttons"><button type="button" class="secondary" id="update-check" data-t="updateCheck" data-tip="tip_updateCheck"></button><button type="button" class="secondary" id="update-get" data-tip="tip_updateGet" hidden></button><button type="button" class="link" id="update-cancel" data-t="cancel" data-tip="tip_cancel" hidden></button><button type="button" class="primary" id="update-install" data-t="updateInstall" data-tip="tip_updateInstall" hidden></button></div>
+    <p class="result" id="update-result" role="status"></p>
+  </fieldset>
+
+  <fieldset class="later">
+    <legend data-t="diag"></legend>
+    <p class="hint" data-t="diagHint"></p>
+    <div class="buttons"><button type="button" class="secondary" id="diag-copy" data-t="diagCopy" data-tip="tip_diag"></button></div>
+    <p class="result ok" id="diag-result" role="status"></p>
+    <p class="notes" id="diag-text" hidden></p>
   </fieldset>
 </section>
 
@@ -88,7 +121,6 @@
       <button type="button" class="link" id="ollama-page" data-t="getOllama" data-tip="tip_ollama" hidden></button>
     </div>
     <p class="result" id="local-result" role="status"></p>
-    <label class="option check" id="offline-row"><span data-t="skyOffline"></span><input type="checkbox" id="opt-offline"></label>
   </fieldset>
 
   <form id="key-form">
@@ -101,12 +133,19 @@
   </form>
 
   <label class="option" id="model-row"><span data-t="model"></span><select id="opt-model"></select></label>
+
+  <fieldset id="fallback">
+    <legend data-t="fallbackTitle"></legend>
+    <label class="option check"><span data-t="fallbackOn"></span><input type="checkbox" id="opt-fallback"></label>
+    <p class="hint" id="fallback-hint"></p>
+  </fieldset>
 </section>
 
 <section class="pane" id="pane-voice" role="tabpanel" aria-labelledby="tab-voice">
   <fieldset>
     <legend data-t="voiceOut"></legend>
     <label class="option"><span data-t="voice"></span><select id="opt-voice"><option value="auto" data-t="voiceAuto"></option><option value="windows" data-t="voiceWindows"></option></select></label>
+    <p class="hint" id="voice-hint"></p>
     <label class="option" id="cloud-voice-row"><span data-t="voiceCloud"></span><select id="opt-cloud-voice"></select></label>
     <label class="option"><span data-t="voicePt"></span><span class="buttons"><select id="opt-voice-pt"></select><button type="button" class="icon" id="try-pt" data-tip="tip_try"><svg><use href="#i-play"/></svg></button></span></label>
     <label class="option"><span data-t="voiceEn"></span><span class="buttons"><select id="opt-voice-en"></select><button type="button" class="icon" id="try-en" data-tip="tip_try"><svg><use href="#i-play"/></svg></button></span></label>
@@ -119,10 +158,35 @@
     <legend data-t="microphone"></legend>
     <label class="option"><span data-t="micWhich"></span><select id="opt-mic"></select></label>
     <label class="option"><span data-t="micLevel"></span><select id="opt-mic-level"><option value="low" data-t="micLow"></option><option value="normal" data-t="levelNormal"></option><option value="high" data-t="micHigh"></option></select></label>
+    <label class="option"><span data-t="noise"></span><select id="opt-noise"><option value="off" data-t="noiseOff"></option><option value="normal" data-t="levelNormal"></option><option value="strong" data-t="noiseStrong"></option></select></label>
+    <p class="hint" id="noise-hint"></p>
     <div class="option"><button type="button" class="secondary" id="mic-test" data-t="micTest" data-tip="tip_micTest"></button><meter id="mic-meter" min="0" max="1" low="0.08" optimum="0.6" data-l="micMeter"></meter></div>
     <p class="result" id="mic-result" role="status"></p>
+    <div class="buttons" id="mic-replay" hidden><button type="button" class="secondary" id="mic-before" data-t="micBefore" data-tip="tip_micBefore"></button><button type="button" class="secondary" id="mic-after" data-t="micAfter" data-tip="tip_micAfter"></button></div>
     <label class="option"><span data-t="hearing"></span><select id="opt-hearing"><option value="auto" data-t="hearingAuto"></option><option value="local" data-t="hearingLocal"></option></select></label>
+    <p class="hint" id="hearing-hint"></p>
     <label class="option"><span data-t="localSize"></span><select id="opt-size"><option value="accurate" data-t="sizeAccurate"></option><option value="fast" data-t="sizeFast"></option></select></label>
+  </fieldset>
+
+  <fieldset id="known">
+    <legend data-t="known"></legend>
+    <p class="hint" data-t="knownHint"></p>
+    <label class="option check"><span data-t="knownOnly"></span><input type="checkbox" id="known-only"></label>
+    <p class="hint" id="known-only-hint"></p>
+    <ul id="known-list" class="people"></ul>
+    <form id="known-form">
+      <label for="known-name" data-t="knownName"></label>
+      <input id="known-name" maxlength="30" autocomplete="off">
+      <label class="option check"><span data-t="knownAgree"></span><input type="checkbox" id="known-agree"></label>
+      <div class="buttons"><button type="submit" class="secondary" id="known-start" data-t="knownStart" data-tip="tip_knownStart" disabled></button><button type="button" class="secondary" id="known-test" data-t="knownTest" data-tip="tip_knownTest"></button></div>
+    </form>
+    <div id="known-read" hidden>
+      <p class="hint" id="known-step"></p>
+      <p id="known-text" aria-live="polite"></p>
+      <meter id="known-meter" min="0" max="1" low="0.08" optimum="0.6" data-l="micMeter"></meter>
+      <div class="buttons"><button type="button" class="secondary" id="known-skip" data-t="knownSkip" data-tip="tip_knownSkip"></button><button type="button" class="secondary" id="known-stop" data-t="cancel" data-tip="tip_knownStop"></button></div>
+    </div>
+    <p class="result" id="known-result" role="status"></p>
   </fieldset>
 
   <fieldset>
@@ -153,6 +217,16 @@
       <label class="option"><span data-t="wakeSense"></span><select id="opt-wake-level"><option value="low" data-t="levelLow"></option><option value="normal" data-t="levelNormal"></option><option value="high" data-t="levelHigh"></option></select></label>
     </div>
   </fieldset>
+  <fieldset>
+    <legend data-t="callQuiet"></legend>
+    <label class="option"><span data-t="callQuietOn"></span><input type="checkbox" id="opt-call-quiet"></label>
+    <p class="hint" data-t="callQuietHint"></p>
+    <div id="call-options">
+      <div class="choices" id="call-apps" role="group" data-l="callApps"></div>
+      <div class="option"><select id="call-add" data-l="callAdd"></select><button type="button" class="secondary" id="call-add-button" data-t="add" data-tip="tip_callAdd"></button></div>
+      <p class="hint" data-t="callAddHint"></p>
+    </div>
+  </fieldset>
 </section>
 
 <section class="pane" id="pane-look" role="tabpanel" aria-labelledby="tab-look">
@@ -169,6 +243,41 @@
     <p class="hint"><button type="button" class="link" id="reset-look" data-t="resetLook" data-tip="tip_resetLook"></button></p>
     <p class="result bad" id="look-error" role="status"></p>
   </fieldset>
+
+  <fieldset>
+    <legend data-t="seasons"></legend>
+    <label class="option"><span data-t="season"></span><select id="opt-season"><option value="auto" data-t="seasonAuto"></option><option value="never" data-t="seasonNever"></option></select></label>
+    <label class="option check"><span data-t="seasonSnow"></span><input type="checkbox" id="opt-season-snow"></label>
+    <p class="hint" id="snow-hint" hidden></p>
+    <label class="option check"><span data-t="seasonSounds"></span><input type="checkbox" id="opt-season-sounds"></label>
+    <p class="hint" id="season-hint"></p>
+  </fieldset>
+
+  <fieldset id="god">
+    <legend data-t="god"></legend>
+    <p class="hint" id="god-hint" role="status"></p>
+    <div id="god-code" hidden><output id="god-number"></output><p class="hint" data-t="godCode"></p></div>
+    <label class="option" id="god-theme-row" hidden><span data-t="godTheme"></span><select id="god-theme"><option value="auto" data-t="godAuto"></option><option value="normal" data-t="godNormal"></option><option value="christmas" data-t="godChristmas"></option><option value="easter" data-t="godEaster"></option><option value="halloween" data-t="godHalloween"></option></select></label>
+    <div class="buttons" id="god-buttons">
+      <button type="button" class="secondary" id="god-in" data-t="godIn" data-tip="tip_godIn"></button>
+      <button type="button" class="primary" id="god-open" data-t="godOpen" data-tip="tip_godOpen" hidden></button>
+      <button type="button" class="secondary" id="god-cancel" data-t="cancel" data-tip="tip_godCancel" hidden></button>
+      <button type="button" class="secondary" id="god-check" data-t="godCheck" data-tip="tip_godCheck" hidden></button>
+      <button type="button" class="secondary" id="god-out" data-t="godOut" data-tip="tip_godOut" hidden></button>
+    </div>
+    <div id="god-people" hidden>
+      <h3 data-t="godPeople"></h3>
+      <ul id="god-list"></ul>
+      <form id="god-find"><label for="god-login" data-t="godLogin"></label><div class="god-row"><input id="god-login" autocomplete="off" spellcheck="false" maxlength="80"><button type="submit" class="secondary" data-t="godFind" data-tip="tip_godFind"></button></div></form>
+      <div id="god-found" hidden>
+        <p id="god-who"></p>
+        <label class="option"><span data-t="godName"></span><input id="god-name" maxlength="40" autocomplete="off"></label>
+        <label class="option check"><span data-t="godAgreed"></span><input type="checkbox" id="god-agreed"></label>
+        <button type="button" class="primary" id="god-add" data-t="godAdd" data-tip="tip_godAdd" disabled></button>
+      </div>
+      <p class="result" id="god-result" role="status"></p>
+    </div>
+  </fieldset>
 </section>
 
 <section class="pane" id="pane-perms" role="tabpanel" aria-labelledby="tab-perms">
@@ -176,15 +285,67 @@
     <legend data-t="permissions"></legend>
     <p class="hint" data-t="permissionsHint"></p>
     <div id="permissions"></div>
+    <p class="hint" data-t="filesHint"></p>
+    <ul id="file-folders" class="people"></ul>
+    <div class="buttons"><button type="button" class="secondary" id="add-folder" data-t="addFolder" data-tip="tip_addFolder"></button></div>
     <h3 data-t="alwaysAsks"></h3>
-    <ul class="fixed"><li data-t="fix_send"></li><li data-t="fix_mouse"></li><li data-t="fix_admin"></li><li data-t="fix_force"></li><li data-t="fix_password"></li></ul>
+    <ul class="fixed"><li data-t="fix_send"></li><li id="fix-mouse"></li><li data-t="fix_admin"></li><li data-t="fix_force"></li><li data-t="fix_power"></li><li data-t="fix_password"></li></ul>
   </fieldset>
 
   <fieldset>
     <legend data-t="control"></legend>
     <p class="hint" data-t="controlHint"></p>
+    <h3 id="pointer-title" data-t="pointer"></h3>
+    <div class="segments two" id="pointers" role="radiogroup" aria-labelledby="pointer-title">
+      <label><input type="radio" name="pointer" value="own"><span data-t="pointerOwn"></span></label>
+      <label><input type="radio" name="pointer" value="user"><span data-t="pointerUser"></span></label>
+    </div>
+    <p class="hint" id="pointer-hint" role="status"></p>
     <label class="option check"><span data-t="screenImage"></span><input type="checkbox" id="opt-screen-image"></label>
     <p class="hint" data-t="screenImageHint"></p>
+    <p class="hint" id="see-hint"></p>
+  </fieldset>
+</section>
+
+<section class="pane" id="pane-account" role="tabpanel" aria-labelledby="tab-account">
+  <div id="acc-code" role="dialog" aria-modal="true" aria-labelledby="acc-code-title" hidden>
+    <h2 id="acc-code-title" data-t="accCode"></h2>
+    <p class="hint" data-t="accCodeHint"></p>
+    <output id="acc-code-text" tabindex="-1"></output>
+    <div class="buttons"><button type="button" class="secondary" id="acc-copy" data-t="accCopy" data-tip="tip_accCopy"></button></div>
+    <label class="option check"><span data-t="accHaveIt"></span><input type="checkbox" id="acc-saved"></label>
+    <div class="buttons"><button type="button" class="primary" id="acc-done" data-t="accGoOn" data-tip="tip_accGoOn" disabled></button></div>
+  </div>
+
+  <div id="acc-me" hidden>
+    <fieldset>
+      <legend data-t="account"></legend>
+      <p><b id="acc-who"></b><br><span id="acc-mail" class="hint"></span></p>
+            <div class="buttons"><button type="button" class="secondary" id="acc-out" data-t="accOut" data-tip="tip_accOut"></button></div>
+      <label class="option check"><span data-t="accAuto"></span><input type="checkbox" id="acc-auto"></label>
+      <p class="hint" data-t="accAutoHint"></p>
+      <div id="acc-left" hidden><p class="hint" data-t="accLeft"></p><div class="buttons"><button type="button" class="secondary" id="acc-left-bring" data-t="accLeftBring" data-tip="tip_accLeftBring"></button><button type="button" class="link danger" id="acc-left-clear" data-t="accLeftClear" data-tip="tip_accLeft"></button></div></div>
+    </fieldset>
+    <fieldset id="acc-links">
+      <legend data-t="accLinks"></legend>
+      <p class="hint" data-t="accLinksHint"></p>
+      <div class="option"><span>Google <small class="hint" id="link-google-who"></small></span><button type="button" class="secondary" id="link-google" data-tip="tip_accLink"></button></div>
+      <div class="option"><span>GitHub <small class="hint" id="link-github-who"></small></span><button type="button" class="secondary" id="link-github" data-tip="tip_accLink"></button></div>
+      <div id="link-wait" hidden><p id="link-text" role="status"></p><output id="link-code"></output><div class="buttons"><button type="button" class="primary" id="link-open" data-t="lnkOpen" data-tip="tip_lnkOpen"></button><button type="button" class="secondary" id="link-stop" data-t="cancel" data-tip="tip_godCancel"></button></div></div>
+    </fieldset>
+    <details><summary data-t="accEdit"></summary><form id="acc-edit"><label for="acc-name2" data-t="accName"></label><input id="acc-name2" maxlength="30" autocomplete="off" spellcheck="false"><label for="acc-email2" data-t="accEmail"></label><input id="acc-email2" maxlength="90" autocomplete="off" spellcheck="false"><div class="buttons"><button type="submit" class="secondary" id="acc-edit-save" data-t="accSave" data-tip="tip_accSave"></button></div></form></details>
+    <details><summary id="acc-change-title"></summary><form id="acc-change"><label for="acc-old" class="acc-proof"></label><input id="acc-old" type="password" maxlength="200" autocomplete="off"><label for="acc-new" data-t="accNew"></label><input id="acc-new" type="password" maxlength="200" autocomplete="off"><label for="acc-new2" data-t="accAgain"></label><input id="acc-new2" type="password" maxlength="200" autocomplete="off"><div class="buttons"><button type="submit" class="secondary" id="acc-change-save" data-t="accChange" data-tip="tip_accChange"></button></div></form></details>
+    <details><summary data-t="accDelete"></summary><form id="acc-delete"><p class="hint" data-t="accDeleteHint"></p><label for="acc-del-pass" class="acc-proof"></label><input id="acc-del-pass" type="password" maxlength="200" autocomplete="off"><div class="buttons"><button type="submit" class="link danger" id="acc-delete-go" data-t="accDelete" data-tip="tip_accDelete"></button></div></form></details>
+  </div>
+  <ul class="fixed" id="acc-facts"><li data-t="accFact2"></li><li data-t="accFact3"></li><li data-t="accFact4"></li></ul>
+  <p class="result" id="acc-result" role="status"></p>
+
+  <fieldset id="acc-move">
+    <legend data-t="move"></legend>
+    <p class="hint" data-t="moveHint"></p>
+    <details><summary data-t="exp"></summary><form id="exp-form"><p class="hint" data-t="expHint"></p><label for="exp-pass" data-t="expPass"></label><input id="exp-pass" type="password" maxlength="200" autocomplete="off"><label for="exp-pass2" data-t="accAgain"></label><input id="exp-pass2" type="password" maxlength="200" autocomplete="off"><label class="option check"><span data-t="expKeys"></span><input type="checkbox" id="exp-keys"></label><label class="option check"><span data-t="expVoices"></span><input type="checkbox" id="exp-voices"></label><div class="buttons"><button type="submit" class="secondary" id="exp-go" data-t="expGo" data-tip="tip_expGo"></button></div></form></details>
+    <div class="buttons"><button type="button" class="secondary" id="imp-pick" data-t="impPick" data-tip="tip_impPick"></button></div>
+    <form id="imp-form" hidden><p><b id="imp-name"></b></p><label for="imp-pass" data-t="impPass"></label><input id="imp-pass" type="password" maxlength="200" autocomplete="off"><label class="option check"><span data-t="impSettings"></span><input type="checkbox" id="imp-settings"></label><label class="option check"><span data-t="expKeys"></span><input type="checkbox" id="imp-keys"></label><label class="option check"><span data-t="expVoices"></span><input type="checkbox" id="imp-voices"></label><p class="hint" data-t="impHint"></p><div class="buttons"><button type="submit" class="secondary" id="imp-go" data-t="impGo" data-tip="tip_impGo"></button></div></form>
   </fieldset>
 </section>
 
@@ -207,7 +368,27 @@
   </fieldset>
 </section>
 
-  <div class="setup-end"><button type="button" id="continue" class="primary" data-t="continue" data-tip="tip_continue" disabled></button><p class="result" id="result" role="status"></p></div>
+<section class="pane" id="pane-ready">
+  <fieldset>
+    <legend data-t="guideMic"></legend>
+    <p class="hint" data-t="guideMicHint"></p>
+    <div class="option"><button type="button" class="secondary" id="guide-mic" data-t="micTest" data-tip="tip_guideMic"></button><meter id="guide-meter" min="0" max="1" low="0.08" optimum="0.6" data-l="micMeter"></meter></div>
+    <p class="result" id="guide-mic-result" role="status"></p>
+  </fieldset>
+  <fieldset>
+    <legend data-t="guideCall"></legend>
+    <label class="option"><span data-t="wakePhrase"></span><select id="guide-wake"><option value="openskydive">Hey OpenSkydive</option><option value="jarvis">Hey Jarvis</option><option value="skydive">Hey Skydive</option></select></label>
+    <p class="hint" id="guide-say"></p>
+  </fieldset>
+  <fieldset>
+    <legend data-t="guideSpeech"></legend>
+    <p class="hint" data-t="guideSpeechHint"></p>
+    <progress id="guide-speech" max="100" data-l="guideSpeech"></progress>
+    <p class="result" id="guide-speech-text" role="status"></p>
+  </fieldset>
+</section>
+
+  <div class="setup-end"><button type="button" id="guide-back" class="secondary" data-t="guideBack" data-tip="tip_guideBack" hidden></button><button type="button" id="continue" class="primary" data-t="continue" data-tip="tip_continue" disabled></button><p class="result" id="result" role="status"></p></div>
 </main>
 
 <main id="plugins" class="setup" hidden>
@@ -226,6 +407,36 @@
   <div class="setup-end"><button type="button" class="primary" id="plugins-back" data-t="backToTalk" data-tip="tip_back"></button></div>
 </main>
 
+<main id="gaming" class="setup" hidden>
+  <h1><span data-t="gaming"></span></h1>
+  <p class="hint wide" data-t="gamingHint"></p>
+  <div class="buttons"><button type="button" class="primary" id="game-toggle" data-tip="tip_gameToggle"></button></div>
+  <p class="result" id="game-state" role="status"></p>
+  <p class="hint" id="game-gain"></p>
+  <fieldset>
+    <legend data-t="gameOptions"></legend>
+    <label class="option check"><span data-t="gameAuto"></span><input type="checkbox" id="opt-game-auto"></label>
+    <p class="hint" data-t="gameAutoHint"></p>
+    <label class="option"><span data-t="gameListen"></span><select id="opt-game-listen"><option value="shortcut" data-t="gameShortcut"></option><option value="normal" data-t="gameNormal"></option></select></label>
+    <p class="hint" id="game-listen-hint"></p>
+  </fieldset>
+  <fieldset>
+    <legend data-t="gameHeavy"></legend>
+    <p class="hint" data-t="gameHeavyHint"></p>
+    <ul id="game-list" class="people"></ul>
+    <div class="buttons"><button type="button" class="secondary" id="game-look" data-t="gameLook" data-tip="tip_gameLook"></button><button type="button" class="secondary" id="game-close" data-t="gameClose" data-tip="tip_gameClose" hidden></button></div>
+    <p class="result" id="game-result" role="status"></p>
+  </fieldset>
+  <div class="setup-end"><button type="button" class="primary" id="gaming-back" data-t="backToTalk" data-tip="tip_back"></button></div>
+</main>
+
+<main id="help" class="setup" hidden>
+  <h1><span data-t="help"></span></h1>
+  <p class="hint wide" data-t="helpHint"></p>
+  <div id="help-list"></div>
+  <div class="setup-end"><button type="button" class="primary" id="help-back" data-t="backToTalk" data-tip="tip_back"></button></div>
+</main>
+
 <main id="talk" class="talk" hidden>
   <section class="stage">
     <div class="dial">
@@ -236,12 +447,21 @@
     </div>
     <p id="status" role="status"></p>
     <p id="substatus"></p>
+    <div class="pause">
+      <button type="button" class="primary" id="ring-stop" data-t="ringStop" data-tip="tip_ringStop" hidden></button>
+      <button type="button" class="primary" id="power-stop" data-t="powerStop" data-tip="tip_powerStop" hidden></button>
+      <button type="button" class="secondary" id="resume" data-tip="tip_resume" hidden></button>
+      <button type="button" class="secondary" id="translate" data-tip="tip_translate" aria-pressed="false"></button>
+      <button type="button" class="secondary" id="pause" data-t="pause" data-tip="tip_pause" aria-expanded="false" aria-controls="pause-menu"></button>
+      <div id="pause-menu" role="group" data-l="pause" hidden><button type="button" data-minutes="15" data-t="pause15" data-tip="tip_pause15"></button><button type="button" data-minutes="60" data-t="pause60" data-tip="tip_pause60"></button><button type="button" data-minutes="-1" data-t="pauseOpen" data-tip="tip_pauseOpen"></button></div>
+    </div>
   </section>
 
   <section class="log" id="log" aria-live="polite"></section>
 
   <form id="type-form">
-    <input id="type" autocomplete="off" data-p="typeHere">
+    <ul id="slash" role="listbox" data-l="slashList" hidden></ul>
+    <input id="type" autocomplete="off" data-p="typeHere" role="combobox" aria-expanded="false" aria-controls="slash" aria-autocomplete="list">
     <button type="submit" class="icon" id="send" data-tip="send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
   </form>
 </main>
@@ -250,11 +470,25 @@
 <div id="tip" role="tooltip" hidden></div>
 
 <script src="colors.js"></script>
+<script src="season.js"></script>
 <script src="i18n.js"></script>
 <script src="i18n-more.js"></script>
+<script src="features.js"></script>
+<script src="hold.js"></script>
 <script src="app.js"></script>
 <script src="side.js"></script>
 <script src="prefs.js"></script>
 <script src="plugins.js"></script>
+<script src="party.js"></script>
+<script src="known.js"></script>
+<script src="gaming.js"></script>
+<script src="files.js"></script>
+<script src="translator.js"></script>
+<script src="god.js"></script>
+<script src="guide.js"></script>
+<script src="account.js"></script>
+<script src="updates.js"></script>
+<script src="talkbutton.js"></script>
+<script src="slashbox.js"></script>
 </body>
 </html>

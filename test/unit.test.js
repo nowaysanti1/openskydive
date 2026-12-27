@@ -14,8 +14,8 @@ test('VAD: uma frase dá um início e um fim, com pré-gravação', () => {
   const ev = [];
   const s = new Segmenter((t, pcm) => ev.push([t, pcm?.length]));
   run(s, 0.05, 40); run(s, 0.9, 30); run(s, 0.05, 40);
-  assert.deepEqual(ev.map((e) => e[0]), ['start', 'end']);
-  assert.equal(ev[1][1], (10 + 30 + 22) * 512);
+  assert.deepEqual(ev.map((e) => e[0]), ['start', 'pause', 'end']);
+  assert.equal(ev[1][1], (10 + 30 + 10) * 512); assert.equal(ev[2][1], (10 + 30 + 22) * 512);
 });
 test('VAD: estalidos curtos são ignorados e uma pausa curta não corta a frase', () => {
   const ev = [];
@@ -23,7 +23,7 @@ test('VAD: estalidos curtos são ignorados e uma pausa curta não corta a frase'
   for (let i = 0; i < 5; i++) { run(s, 0.9, 2); run(s, 0.05, 5); }
   assert.deepEqual(ev, []);
   run(s, 0.9, 10); run(s, 0.05, 15); run(s, 0.9, 10); run(s, 0.05, 22);
-  assert.deepEqual(ev, ['start', 'end']);
+  assert.deepEqual(ev, ['start', 'pause', 'pause', 'end']); // a primeira pausa foi engano
 });
 test('VAD: enquanto o assistente fala exige voz mais clara', () => {
   const ev = [];
@@ -34,9 +34,9 @@ test('VAD: enquanto o assistente fala exige voz mais clara', () => {
 });
 test('VAD: corta aos 28 segundos', () => {
   const ev = [];
-  const s = new Segmenter((t, p) => ev.push([t, p?.length]));
-  run(s, 0.9, 900);
-  assert.equal(ev[1][0], 'end'); assert.ok(ev[1][1] <= 30 * 16000);
+  const s = new Segmenter((t, p, calm) => ev.push([t, p?.length, calm]));
+  run(s, 0.9, 875);
+  assert.deepEqual(ev.map((e) => e[0]), ['start', 'early', 'end']); assert.ok(ev[2][1] <= 30 * 16000); assert.equal(ev[2][2], false);
 });
 
 test('deteta a língua frase a frase', () => {
@@ -125,13 +125,12 @@ test('conversa: falar por cima interrompe e fica registado o que já foi feito',
   const { c, of } = convo(async function* ({ runTool }) {
     yield { text: 'Vou abrir isso agora mesmo. ' }; await runTool('open_app', {});
     await new Promise((r) => { release = r; }); yield { text: 'Nunca dito.' };
-  });
+  }, { transcribe: async () => 'para' });
   const p = c.onText('abre o X');
   await new Promise((r) => setTimeout(r, 20));
-  c.onSpeechStart();
-  assert.equal(of('audio-stop').length, 1); assert.equal(c.state, 'hearing');
-  release(); await p;
-  assert.equal(c.state, 'hearing');
+  c.onSpeechStart(); assert.equal(of('audio-stop').length, 0, 'primeiro só baixa a voz'); assert.deepEqual(of('audio-duck'), ['low']);
+  await c.onUtterance(new Float32Array(1)); release(); await p;
+  assert.equal(of('audio-stop').length, 1); assert.equal(c.state, 'listening');
   assert.equal(c.history[1].text, 'Vou abrir isso agora mesmo. [interrupted] [Opened X]');
 });
 test('conversa: erro do fornecedor aparece e volta a ouvir', async () => {
@@ -152,4 +151,14 @@ test('conversa: ruído enquanto pensa não apaga a resposta, mas palavras trocam
   c.onPlaybackDone(); heard = 'segundo';
   const q = c.onText('primeiro'); c.onSpeechStart(); await c.onUtterance(new Float32Array(1)); await q;
   assert.deepEqual(of('audio'), ['pt:Resposta um.', 'pt:Resposta dois.']);
+});
+
+test('ruído forte: voz perto passa, voz ao longe conta como silêncio', () => {
+  const { NEAR, VOICE, loudness } = require('../src/vad'), at = (v) => new Float32Array(512).fill(v), got = [];
+  const s = new Segmenter((t, p) => got.push([t, p?.length / 512])); s.near = NEAR;
+  for (let i = 0; i < 60; i++) s.push(at(VOICE * 0.25), 0.99); assert.equal(got.length, 0);
+  for (let i = 0; i < 30; i++) s.push(at(i % 4 ? VOICE : VOICE * 0.1), 0.99); // as pausas curtas da fala não a cortam
+  for (let i = 0; i < 60; i++) s.push(at(VOICE * 0.25), 0.99); // o filme continua, mas a frase acaba
+  assert.deepEqual(got.map((g) => g[0]).filter((t) => t !== 'pause'), ['start', 'end']); assert.ok(got.at(-1)[1] < 75);
+  const pcm = new Float32Array(5120); pcm.fill(0.1, 0, 2560); assert.ok(Math.abs(loudness(pcm) - 0.1) < 1e-6); assert.equal(loudness(new Float32Array(100)), 0);
 });

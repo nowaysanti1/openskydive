@@ -2,18 +2,35 @@
 const $ = (id) => document.getElementById(id);
 const PROVIDERS = [['groq', 'Groq', 'console.groq.com'], ['openskydive', 'OpenSkydive AI', 'OpenSkydive'], ['claude', 'Claude', 'Anthropic'], ['claudecode', 'Claude Code', 'Anthropic'], ['gemini', 'Gemini', 'Google'], ['grok', 'Grok', 'xAI'], ['openai', 'ChatGPT', 'OpenAI']];
 const nameOf = (id) => PROVIDERS.find((p) => p[0] === id)?.[1] || '';
+const whoAnswered = (by) => (['local', 'commands'].includes(by) ? t(`by_${by}`) : nameOf(by));
 
-let config, info, chosen, testing = false;
+let config, info, chosen, testing = false, seen = true;
 let first = true; // primeira vez: só o essencial, sem barra lateral
 let waveColors = ['#8fd0ff', '#ff9147', '#2f4262'];
+let holding = false, held = false; // holding: a guardar som do botão; held: já é mesmo segurar
+let translator = { on: false }; // modo tradutor
+let game = null, gameTalk = false; // Modo Gaming; gameTalk: o microfone aberto só para este pedido
 let state = 'waiting', micOn = false, loading = null, searching = false;
 
-const t = (key, arg) => {
+const t = (key, ...args) => {
   const s = STRINGS[config.language === 'en' ? 'en' : 'pt'][key] ?? key;
-  return s.replace('{0}', () => arg ?? '');
+  return s.replace(/\{(\d)\}/g, (m, i) => args[i] ?? (i === '0' ? '' : m));
 };
 const PHRASES = { jarvis: 'Hey Jarvis', skydive: 'Hey Skydive', openskydive: 'Hey OpenSkydive' };
 const wakePhrase = () => PHRASES[config.wakeWord] || config.wakeCustom || PHRASES.openskydive;
+
+const greetLine = () => {
+  const h = new Date().getHours(), en = config.language === 'en';
+  return t(h >= 5 && h < 12 ? 'greetMorning' : h >= 12 && h < (en ? 18 : 20) ? 'greetAfternoon' : 'greetEvening', config.userName);
+};
+// O nome mudou, nas Definições ou por voz: atualiza logo tudo o que o mostra.
+function showName() {
+  renderSide();
+  const line = document.querySelector('#log .greet');
+  if (line && config.userName) line.textContent = greetLine(); else line?.remove();
+  if (document.activeElement !== $('user-say')) $('user-say').value = config.userSay;
+  $('say-row').hidden = !config.userName;
+}
 
 function translatePage() {
   document.documentElement.lang = config.language === 'en' ? 'en' : 'pt';
@@ -38,7 +55,7 @@ function renderSetup() {
     label.append(input, row);
     return label;
   }));
-  renderSkydive();
+  renderSkydive(); renderFallback();
   const cc = chosen === 'claudecode';
   $('key-label').textContent = cc ? t('keyOptional') : t('keyFor', chosen === 'openskydive' ? 'Groq' : nameOf(chosen));
   $('key-hint').textContent = config.hasKey[chosen] ? t('keySaved') : cc ? t(info.claudeCode ? 'ccHint' : 'ccMissing') : t('keyHint');
@@ -47,7 +64,8 @@ function renderSetup() {
   $('forget').hidden = !config.hasKey[chosen];
   $('test').disabled = testing;
   $('test').textContent = t(testing ? 'testing' : 'test');
-  $('continue').disabled = testing || preparing || !config.ready[chosen] || (chosen === 'openskydive' && chosenEngine() !== (config.skydive.engine === 'local' ? config.skydive.model : 'groq'));
+  // Nas Definições dá sempre para voltar à conversa: se a IA escolhida aqui não estiver pronta, fica a que já estava.
+  $('continue').disabled = testing || preparing || !usable() && !(!first && config.ready[config.provider]);
   const models = config.modelLists[chosen] || [];
   $('opt-model').replaceChildren(...models.map((m) => new Option(m, m, false, m === config.models[chosen])));
   $('opt-model').disabled = !models.length || config.provider !== chosen || (chosen === 'openskydive' && chosenEngine() !== 'groq');
@@ -68,8 +86,10 @@ function renderSetup() {
   if (document.activeElement !== $('user-name')) $('user-name').value = config.userName;
   $('name-hint').textContent = t('userNameHint');
   renderLook();
-  renderPrefs(); renderSide();
+  renderPrefs(); showName(); renderGuide(); renderUpdate();
 }
+
+const usable = () => !!config.ready[chosen] && (chosen !== 'openskydive' || chosenEngine() === (config.skydive.engine === 'local' ? config.skydive.model : 'groq'));
 
 /* ---------- OpenSkydive AI ---------- */
 let pc = null, engine = null, preparing = false;
@@ -111,8 +131,13 @@ function renderSkydive() {
     $('cancel-prepare').hidden = !preparing;
     if (!pc.ollama && !preparing) showLocal(t('e_noollama'), 'bad');
   }
-  $('offline-row').hidden = local || !LOCAL.some((id) => config.skydive.tested[id]);
-  $('opt-offline').checked = config.skydive.offline;
+}
+// Continuar com a IA deste PC quando a escolhida falhar: só depois de testada aqui.
+function renderFallback() {
+  const able = info.localReady || !!pc?.models[config.skydive.model]?.installed && !!config.skydive.tested[config.skydive.model];
+  $('fallback').hidden = chosen === 'openskydive' && chosenEngine() !== 'groq';
+  $('opt-fallback').checked = config.fallback && able; $('opt-fallback').disabled = !able;
+  $('fallback-hint').textContent = t(able ? 'fallbackHint' : 'fallbackNeeds');
 }
 function showLocal(text, kind = '') { $('local-result').textContent = text; $('local-result').className = `result ${kind}`; }
 async function openSkydive() {
@@ -142,7 +167,7 @@ $('prepare').addEventListener('click', async () => {
 });
 $('cancel-prepare').addEventListener('click', () => sky.cancelLocal());
 $('ollama-page').addEventListener('click', () => sky.keyPage('ollama'));
-$('opt-offline').addEventListener('change', (e) => change({ skydive: { offline: e.target.checked } }));
+$('opt-fallback').addEventListener('change', (e) => change({ fallback: e.target.checked }));
 function renderMemory(facts) {
   $('memory-hint').textContent = t(facts.length ? 'memoryHint' : 'memoryEmpty');
   $('memory-clear').hidden = !facts.length;
@@ -170,7 +195,7 @@ function paint(look = config.appearance) {
 }
 function renderLook() {
   const look = config.appearance;
-  paint(look);
+  paint(withParty(look, config.party)); renderParty();
   $('themes').replaceChildren(...Object.entries(THEMES).map(([id, c]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.dataset.tip = 'tip_theme';
@@ -188,6 +213,8 @@ function renderLook() {
   $('dim-row').hidden = $('remove-image').hidden = !look.image;
   $('opt-overlay').checked = config.overlay;
   $('opt-screen-image').checked = config.screenImage;
+  const his = config.pointer === 'user'; document.querySelector(`[name=pointer][value=${his ? 'user' : 'own'}]`).checked = true;
+  $('pointer-hint').textContent = t(his ? 'pointerUserHint' : 'pointerOwnHint'); $('fix-mouse').textContent = t(his ? 'fix_keyboard' : 'fix_mouse');
 }
 for (const k of ['main', 'wave', 'background']) {
   $(`color-${k}`).addEventListener('input', (e) => paint({ ...config.appearance, [k]: e.target.value })); // pré-visualiza logo
@@ -196,6 +223,7 @@ for (const k of ['main', 'wave', 'background']) {
 $('opt-dim').addEventListener('input', (e) => paint({ ...config.appearance, dim: Number(e.target.value) }));
 $('opt-dim').addEventListener('change', (e) => change({ appearance: { dim: Number(e.target.value) } }));
 $('opt-text-size').addEventListener('change', (e) => change({ appearance: { size: e.target.value } }));
+$('pointers').addEventListener('change', (e) => change({ pointer: e.target.value }));
 $('opt-screen-image').addEventListener('change', (e) => change({ screenImage: e.target.checked }));
 $('opt-overlay').addEventListener('change', (e) => change({ overlay: e.target.checked }));
 $('pick-image').addEventListener('click', async () => {
@@ -213,6 +241,14 @@ $('user-name').addEventListener('change', async (e) => {
   config = next;
   e.target.value = config.userName;
   $('name-hint').textContent = t('userNameHint');
+  showName();
+});
+$('user-say').addEventListener('change', async (e) => { config = await sky.userSay(e.target.value.trim()); e.target.value = config.userSay; });
+$('try-name').addEventListener('click', async () => {
+  if (document.activeElement !== $('user-say')) config = await sky.userSay($('user-say').value.trim());
+  const audio = await sky.tryVoice(config.language === 'en' ? 'en' : 'pt', true).catch(() => null);
+  if (!audio) { $('name-hint').textContent = t('e_novoice'); return; }
+  player.stop(); player.add(audio);
 });
 
 /* ---------- arranque com o Windows ---------- */
@@ -242,7 +278,7 @@ function showResult(text, kind = '') { $('result').textContent = text; $('result
 const span = (s) => (s < 90 ? t('seconds', Math.ceil(s)) : s < 5400 ? t('minutes', Math.ceil(s / 60)) : t('hours', Math.ceil(s / 3600)));
 const errorText = ({ code, detail, wait }) => {
   if (code === 'wrongservice') return t('e_wrongservice', nameOf(detail));
-  if (code === 'ratelimit' && wait) return `${t('e_ratelimit')} ${t('waitFor', span(wait))}`;
+  if (code === 'ratelimit' && (wait || /resets/.test(detail))) return `${t('e_ratelimit')} ${wait ? t('waitFor', span(wait)) : t('serviceSays', detail)}`;
   const known = STRINGS.pt[`e_${code}`] ? code : 'other';
   return t(`e_${known}`) + (known === 'other' && detail ? ` ${detail}` : '');
 };
@@ -276,28 +312,30 @@ for (const [id, key] of [['opt-model', 'model'], ['opt-voice', 'voice'], ['opt-h
   $(id).addEventListener('change', (e) => change({ [key]: e.target.value }));
 }
 $('continue').addEventListener('click', async () => {
+  if (await guideNext()) return;
   if (config.wakeMode === 'wake' && config.wakeWord === 'custom' && !config.wakeCustom) { if (!first) openTab('wake'); $('wake-error').textContent = t('wakeShort'); $('wake-custom').focus(); return; }
-  if (config.provider !== chosen) config = await sky.settings({ provider: chosen });
+  if (config.provider !== chosen && usable()) config = await sky.settings({ provider: chosen });
   openTalk();
 });
 
 /* ---------- conversa ---------- */
 function welcome() {
-  const h = new Date().getHours(), en = config.language === 'en';
-  if (config.userName) addLine('assistant greet', t(h >= 5 && h < 12 ? 'greetMorning' : h >= 12 && h < (en ? 18 : 20) ? 'greetAfternoon' : 'greetEvening', config.userName));
+  if (config.userName) addLine('assistant greet', greetLine());
   addLine('note', t('empty'));
 }
+const PAGES = ['setup', 'plugins', 'help', 'gaming', 'talk'];
+function showPage(id) { for (const p of PAGES) { $(p).hidden = p !== id; const b = $(`open-${p}`); if (b && p !== 'setup') { if (p === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } } }
 async function openTalk() {
   if (!config.provider || !config.ready[config.provider]) return openSetup();
   const already = !$('talk').hidden;
   stopMicTest(); hideTip();
-  $('setup').hidden = $('plugins').hidden = true; $('talk').hidden = false; $('side').hidden = false;
-  $('open-plugins').removeAttribute('aria-current');
+  showPage('talk'); $('side').hidden = false;
   if (first) { first = false; openTab('general'); fitSide(); loadChats(); }
   sky.talking(true);
   translatePage(); renderSide();
   if (already) return;
   if (!$('log').childElementCount) welcome();
+  if (game?.on) { loading = null; await setMic(true); return; }
   loading = t('loading'); render();
   await setMic(true);
   await sky.warmUp();
@@ -305,6 +343,7 @@ async function openTalk() {
 }
 function leaveTalk() {
   if ($('talk').hidden) return;
+  stopRing(); if (holding) { holding = held = false; clearTimeout(lastTimer); sky.hold('cancel'); }
   sky.stop(); setMic(false); sky.talking(false);
   $('talk').hidden = true;
 }
@@ -313,8 +352,7 @@ function openSetup() {
   chosen = config.provider;
   engine = null; showLocal('');
   if (chosen === 'openskydive') openSkydive();
-  $('plugins').hidden = true; $('setup').hidden = false;
-  $('open-plugins').removeAttribute('aria-current');
+  showPage('setup');
   tuck(); showResult(''); renderSetup(); renderStartup();
   const tab = TABS.find((b) => b.getAttribute('aria-selected') === 'true'); if (tab) openTab(tab.dataset.tab);
 }
@@ -327,7 +365,7 @@ $('type-form').addEventListener('submit', (e) => {
   $('type').value = '';
 });
 
-let reply = null;
+let reply = null, answeredBy = '';
 function addLine(kind, text) {
   const p = document.createElement('p');
   p.className = kind; p.textContent = text;
@@ -338,41 +376,64 @@ function addLine(kind, text) {
 }
 const scrollLog = () => { $('log').scrollTop = $('log').scrollHeight; };
 
+let quiet = null; // chamada, toque ou pausa em curso
+function closePause() { $('pause-menu').hidden = true; $('pause').setAttribute('aria-expanded', 'false'); }
+$('pause').addEventListener('click', () => { const open = $('pause-menu').hidden; $('pause-menu').hidden = !open; $('pause').setAttribute('aria-expanded', String(open)); if (open) $('pause-menu').firstElementChild.focus(); });
+$('pause-menu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { closePause(); sky.pause(Number(b.dataset.minutes)); } });
+$('pause-menu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePause(); $('pause').focus(); } });
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.pause')) closePause(); });
+// A retomar, o microfone volta a ficar como estava. Só o liga quem carrega no botão do microfone ou no atalho.
+function talkNow() { const paused = quiet?.why === 'pause'; sky.resume(); if (paused) setMic(true); }
+$('resume').addEventListener('click', () => { audioContext().resume(); sky.resume(); });
+
 function render() {
-  const busy = ['transcribing', 'thinking', 'speaking'].includes(state);
-  const shown = busy ? state : loading ? 'loading' : !micOn ? 'muted' : state;
+  const busy = ['transcribing', 'thinking', 'speaking'].includes(state), inGame = game?.shut && !gameTalk && !busy && !held;
+  const still = quiet && (micOn || quiet.why === 'pause') ? quiet : null;
+  const shown = held ? (mic ? 'hearing' : 'loading') : busy ? state : loading ? 'loading' : still ? `quiet_${still.why}` : inGame ? 'game' : !micOn && !gameTalk ? 'muted' : translator.on && ['waiting', 'listening'].includes(state) ? 'translator' : translator.on && state === 'thinking' ? 'translating' : state;
+  $('translate').textContent = t(translator.on ? 'translatorOff' : 'translatorOn'); $('translate').setAttribute('aria-pressed', String(translator.on)); $('translate').hidden = !!still || !!game?.on;
+  $('resume').hidden = !still; $('pause').hidden = !!still; if (still) { $('resume').textContent = t(still.why === 'pause' ? 'resume' : 'listenAnyway'); closePause(); }
   $('status').textContent = t(`s_${shown}`);
-  $('substatus').textContent = shown === 'loading' ? loading : searching && state === 'thinking' ? t('searching') : STRINGS.pt[`d_${shown}`] ? t(`d_${shown}`, wakePhrase()).replace('{1}', shortcutText()) : '';
+  const left = !loading && !still && ['waiting', 'listening', 'transcribing', 'translator'].includes(shown) && speechLeft();
+  $('substatus').textContent = left ? t(shown === 'transcribing' ? 'speechWait' : 'speechBetter', left[1]) : Date.now() - strangerAt < 3500 && ['waiting', 'listening'].includes(shown) ? t('stranger') : shown === 'quiet_pause' ? (still.until === -1 ? t('pauseForever') : t('pauseTill', new Date(still.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))) : shown.startsWith('quiet_') ? t(`d_${shown}`, still.name || (STRINGS.pt[`app_${still.id}`] ? t(`app_${still.id}`) : still.id)) : shown === 'loading' ? loading || '' : held ? t('d_held') : searching && state === 'thinking' ? t('searching') : shown === 'game' ? t(game.shortcut ? 'd_game' : 'd_gameButton', shortcutText()) : STRINGS.pt[`d_${shown}`] ? t(`d_${shown}`, wakePhrase()).replace('{1}', shortcutText()) : '';
   $('mic').setAttribute('aria-pressed', micOn);
+  $('mic').classList.toggle('held', held);
   $('mic').setAttribute('aria-label', t(micOn ? 'micOff' : 'micOn'));
   $('mic').dataset.tip = micOn ? 'micOff' : 'micOn';
 }
 
 sky.onEvent(({ type, data }) => {
-  if (type === 'state') { state = data; if (data !== 'thinking') searching = false; render(); }
+  if (type === 'quiet') { quiet = data; render(); micQueue = micQueue.then(syncMic); }
+  else if (type === 'state') { state = data; if (gameTalk && data === 'waiting') endGameTalk(); if (data !== 'thinking') searching = false; render(); }
   else if (type === 'user') { reply = null; addLine('user', data); }
   else if (type === 'delta') {
     if (!reply && !data.trim()) return;
-    reply ||= addLine('assistant', '');
+    if (!reply) { reply = addLine('assistant', ''); if (answeredBy) reply.dataset.by = whoAnswered(answeredBy); }
     reply.textContent = (reply.textContent + data).replace(/\*\*/g, '').replace(/\s*\(?\[[^\]]*\]\(https?:[^)]*\)\)?/g, '');
     scrollLog();
   } else if (type === 'reply-end') reply = null;
+  else if (type === 'by') answeredBy = data;
+  else if (type === 'fallback') addLine('note', `${t(data.code === 'network' ? 'fb_network' : data.code === 'ratelimit' ? 'fb_ratelimit' : 'fb_other', nameOf(data.from))} ${t('fb_local')}`);
+  else if (type === 'seen') { seen = data; if (config) fallSnow(); }
   else if (type === 'searching') { searching = true; render(); }
   else if (type === 'action') addLine('note', t(`a_${data.name}`, data.label));
+  else if (type === 'stranger') { strangerAt = Date.now(); render(); setTimeout(render, 3600); }
   else if (type === 'wake') chime();
   else if (type === 'audio') player.add(data);
   else if (type === 'audio-end') player.end();
   else if (type === 'audio-stop') player.stop();
-  else if (type === 'error') addLine('bad', errorText(data));
+  else if (type === 'audio-duck') player.yield(data);
+  else if (type === 'error') addLine('bad', errorText(data) + (data.offer ? ` ${t('fb_offer')}` : ''));
   else if (type === 'notice') addLine('note', t(`n_${data.code}`));
-  else if (type === 'download') { if (loading) { loading = data < 100 ? t('download', data) : t('loading'); render(); } }
+  else if (type === 'download') { if (loading) { loading = data.pct < 100 ? t('download', data.pct) : t('loading'); render(); } }
   else if (type === 'loading-ai') { loading = t('loadingAi'); render(); }
   else if (type === 'local-progress') showLocal(t(`local_${data.step}`, data.pct));
-  else if (type === 'config') { config = data; if ($('setup').hidden) render(); else renderSetup(); }
+  else if (type === 'config') { config = data; if (mic?.gain) mic.gain.gain.value = micGain(); if ($('setup').hidden) { renderLook(); showName(); render(); } else renderSetup(); }
   else if (type === 'talk-key') { // atalho: ouvir já; se já estava a ouvir, desliga
+    if (game?.shut) return void gameKey();
     if ($('talk').hidden) return;
-    if (!micOn) setMic(true).then(() => sky.wake()); else if (state === 'waiting') sky.wake(); else setMic(false);
-  } else if (type === 'alarm') chime(3);
+    if (quiet && (micOn || quiet.why === 'pause')) talkNow();
+    else if (!micOn) setMic(true).then(() => sky.wake()); else if (state === 'waiting') sky.wake(); else setMic(false);
+  }
   else if (type === 'announce') { reply = null; addLine('note', data); }
 });
 
@@ -388,25 +449,34 @@ function audioContext() {
   return out;
 }
 
-function setVolume(v) { if (outVolume) outVolume.gain.value = (v / 100) ** 1.6; }
+function setVolume(v) { if (outVolume) outVolume.gain.value = (v / 100) ** 1.6 * (player.way === 'low' ? 0.3 : 1); }
 // Dois toques curtos: "estou a ouvir-te". Um temporizador repete-os.
 function chime(times = 1) {
   const ctx = audioContext();
   ctx.resume();
+  if (times === 1 && !game?.on && partyOn() && config.seasonSounds) return jingle(ctx);
   for (let i = 0; i < times; i++) [[660, i * 0.5], [990, i * 0.5 + 0.09]].forEach(([freq, at]) => {
     const o = ctx.createOscillator(), g = ctx.createGain(), when = ctx.currentTime + at;
     o.frequency.value = freq;
-    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(times > 1 ? 0.2 : 0.08, when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, when + 0.16);
-    o.connect(g).connect(ctx.destination); o.start(when); o.stop(when + 0.18);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime((times > 1 ? 0.2 : 0.08) * (game?.on ? 0.4 : 1), when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, when + 0.16);
+    o.connect(g).connect(times > 1 ? ctx.destination : outVolume); o.start(when); o.stop(when + 0.18);
   });
 }
 
 // Toca as frases seguidas, por ordem de chegada.
 const player = {
-  gen: 0, chain: Promise.resolve(), source: null,
+  gen: 0, chain: Promise.resolve(), source: null, el: null, way: '', free: null, waiting: null,
+  // Alguém falou por cima: 'low' baixa o som, 'hold' para onde está, '' continua.
+  yield(way) {
+    if (this.way === way) return; const was = this.way; this.way = way; setVolume(config.volume);
+    if (way === 'hold') { this.waiting = new Promise((r) => { this.free = r; }); this.el?.pause(); out?.suspend(); }
+    else if (was === 'hold') { this.free?.(); this.free = this.waiting = null; out?.resume(); this.el?.play().catch(() => {}); }
+  },
   add({ bytes, rate = 1 }) {
     const gen = this.gen;
     this.chain = this.chain.then(async () => {
+      if (gen !== this.gen) return;
+      while (this.waiting && gen === this.gen) await this.waiting;
       if (gen !== this.gen) return;
       const ctx = audioContext();
       await ctx.resume();
@@ -427,45 +497,62 @@ const player = {
     const node = audioContext().createMediaElementSource(el);
     node.connect(outMeter);
     el.playbackRate = rate; el.preservesPitch = true;
+    this.el = el;
     try { await new Promise((done, fail) => { this.source = { stop() { el.pause(); done(); } }; el.onended = done; el.onerror = () => fail(new Error('audio')); el.play().catch(fail); }); }
-    finally { node.disconnect(); URL.revokeObjectURL(url); }
+    finally { this.el = null; node.disconnect(); URL.revokeObjectURL(url); }
   },
   end() { const gen = this.gen; this.chain = this.chain.then(() => { if (gen === this.gen) sky.playbackDone(); }); },
-  stop() { this.gen++; try { this.source?.stop(); } catch {} this.source = null; },
+  stop() { this.gen++; this.yield(''); try { this.source?.stop(); } catch {} this.source = null; },
 };
 
+let strangerAt = 0; // ouviu uma voz que não conhece: di-lo por baixo do estado, uns segundos
 let mic = null, micMeter = null, micQueue = Promise.resolve();
 function setMic(on) {
   micQueue = micQueue.then(() => switchMic(on));
   return micQueue;
 }
 // Se o microfone escolhido não estiver ligado, usa o do Windows.
-const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { ...(config.micId ? { deviceId: { ideal: config.micId } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+// Ruído: Desligado deixa o som como está; Normal tira o ruído de fundo; Forte tira também tudo o que o PC está a tocar e, conhecendo o volume da voz, ignora o que vem de longe.
+const myVoice = () => (config.noise === 'strong' && config.micVoice?.[config.micId || 'default']) || 0;
+const micGain = () => { const v = myVoice(); return v ? Math.min(16, Math.max(0.25, 0.06 / v)) : 1; }; // 0.06 = VOICE em src/vad.js
+const micAsk = (x) => navigator.mediaDevices.getUserMedia({ audio: { ...(config.micId ? { deviceId: { ideal: config.micId } } : {}), channelCount: 1, ...x } });
+async function openMic(steady = !!myVoice()) {
+  const x = { echoCancellation: true, noiseSuppression: config.noise !== 'off', autoGainControl: !steady };
+  if (config.noise === 'strong') try { return await micAsk({ ...x, echoCancellation: 'all' }); } catch (e) { console.warn(e); } // sem isto neste PC, fica como no Normal
+  return micAsk(x);
+}
 async function switchMic(on) {
+  micOn = on;
+  await syncMic();
+  sky.mic(micOn);
+  render();
+}
+// Durante uma chamada ou pausa larga mesmo o microfone, sem esquecer que estava ligado.
+async function syncMic() {
+  const on = (micOn && !quiet && !game?.shut) || holding || (gameTalk && !quiet); // segurar vale mesmo silenciado, em chamada ou em pausa
   if (on && !mic) {
     try {
       const stream = await openMic();
       const ctx = new AudioContext({ sampleRate: 16000 });
       mic = { stream, ctx };
       await ctx.audioWorklet.addModule('mic-worklet.js');
-      const src = ctx.createMediaStreamSource(stream);
+      const src = mic.gain = ctx.createGain(); src.gain.value = micGain();
+      ctx.createMediaStreamSource(stream).connect(src);
       micMeter = ctx.createAnalyser(); micMeter.fftSize = 512;
       const framer = new AudioWorkletNode(ctx, 'framer', { numberOfOutputs: 0 });
-      framer.port.onmessage = (e) => { if (micOn) sky.frame(e.data); };
+      framer.port.onmessage = (e) => { if ((micOn && !quiet && !game?.shut) || holding || gameTalk) sky.frame(e.data); };
       src.connect(micMeter); src.connect(framer);
-      stream.getTracks()[0].onended = () => { setMic(false); addLine('bad', t('e_mic')); };
-    } catch (e) { console.error(e); closeMic(); addLine('bad', t('e_mic')); on = false; }
+      // Desligaram o microfone (uns auscultadores, por exemplo): passa para o do Windows.
+      stream.getTracks()[0].onended = () => { closeMic(); setTimeout(() => setMic(micOn), 700); };
+      if (held) render(); // só agora está mesmo a ouvir
+    } catch (e) { console.error(e); closeMic(); addLine('bad', t('e_mic')); micOn = false; sky.mic(false); render(); }
   } else if (!on) closeMic();
-  micOn = on;
-  sky.mic(on);
-  render();
 }
 function closeMic() {
   mic?.stream.getTracks().forEach((tr) => { tr.onended = null; tr.stop(); });
   mic?.ctx.close();
   mic = micMeter = null;
 }
-$('mic').addEventListener('click', () => { audioContext().resume(); setMic(!micOn); });
 
 /* ---------- mostrador: a tua voz entra para dentro, a do assistente sai para fora ---------- */
 const TICKS = 96;
@@ -473,9 +560,14 @@ const levels = new Float32Array(TICKS);
 const bins = new Uint8Array(256);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+let drawnAt = 0;
 function draw(now) {
+  // Escondida ou minimizada não desenha. À espera desenha menos vezes, para poupar o processador.
+  if (!seen || $('talk').hidden) { setTimeout(() => requestAnimationFrame(draw), 250); return; }
+  if (game?.on && !held && !gameTalk && state === 'waiting' && now - drawnAt < 1000) { setTimeout(() => requestAnimationFrame(draw), 900); return; } // num jogo, quase parado
   requestAnimationFrame(draw);
-  if ($('talk').hidden) return;
+  if (now - drawnAt < (['speaking', 'hearing', 'thinking', 'transcribing'].includes(state) ? 30 : 60)) return;
+  drawnAt = now;
   const canvas = $('dial');
   const size = Math.round(canvas.clientWidth * devicePixelRatio);
   if (canvas.width !== size) canvas.width = canvas.height = size;
@@ -488,11 +580,12 @@ function draw(now) {
   meter?.getByteFrequencyData(bins);
   const waiting = state === 'thinking' || state === 'transcribing';
   const r = size * 0.36, unit = size / 340;
+  drawLights(g, unit, now);
   for (let i = 0; i < TICKS; i++) {
     const mirrored = i < TICKS / 2 ? i : TICKS - 1 - i;
     let v = bins[2 + Math.floor(mirrored * (speaking ? 1 : 1.6))] / 255;
     if (waiting) v = calm.matches ? 0.25 : Math.max(0, Math.cos((i / TICKS) * Math.PI * 2 - now / 260)) ** 8 * 0.6;
-    levels[i] += (v - levels[i]) * (v > levels[i] ? 0.5 : 0.15);
+    levels[i] += (v - levels[i]) * (v > levels[i] ? 0.7 : 0.3);
     const major = i % 8 === 0;
     const len = (major ? 10 : 5) * unit + levels[i] * 34 * unit;
     g.save();
@@ -511,10 +604,10 @@ function draw(now) {
 // Só depois de todos os ficheiros da página estarem lidos.
 addEventListener('DOMContentLoaded', async () => {
   info = await sky.init();
-  config = info.config;
+  config = info.config; quiet = info.quiet; game = info.game; update = info.update; translator = info.translator; seen = info.seen || !document.hidden;
   chosen = config.provider || 'groq';
   if (config.appearance.image) backgroundUrl = await sky.background();
-  paint();
+  renderLook();
   requestAnimationFrame(draw);
   if (config.provider && config.ready[config.provider]) openTalk();
   else { $('setup').hidden = false; renderSetup(); renderStartup(); if (chosen === 'openskydive') openSkydive(); }

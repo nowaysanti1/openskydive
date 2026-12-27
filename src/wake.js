@@ -23,6 +23,11 @@ function distance(a, b) {
 }
 
 // Tira a frase de ativação do início do texto. null = não a encontrou.
+// Só o nome, sem mais nada, mesmo com uma letra trocada: "Javis."
+function onlyName(text, phrase) {
+  const heard = sound(text); if (!heard || (text.match(/[\p{L}\p{N}']+/gu) || []).length > 3) return false;
+  return [phrase, phrase.replace(/^(?:hey|ei|ola|hi|ok)\s+/i, '')].some((p) => { const t = sound(p); return t.length >= 5 && distance(heard, t) / Math.max(t.length, heard.length) <= 0.25; });
+}
 function stripWake(text, phrase) {
   const words = [...text.matchAll(/[\p{L}\p{N}']+/gu)];
   const target = sound(phrase);
@@ -50,4 +55,4 @@ function matchPhrase(raw) {
   const word = Object.keys(PHRASES).find((k) => { const s = sound(k); return distance(s, target) <= (s.length > 8 ? 2 : 1); });
   return word ? { word, phrase: PHRASES[word] } : { word: 'custom', phrase };
 }
-module.exports = { matchPhrase, PHRASES, activePhrase, stripWake, cleanPhrase };
+module.exports = { matchPhrase, PHRASES, activePhrase, stripWake, onlyName, cleanPhrase };

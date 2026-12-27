@@ -12,6 +12,7 @@ const out = ['OpenSkydive: third-party software notices', '',
   'Speech models (Whisper) and local AI models are not included: they are downloaded only if the user agrees, under the licenses of their publishers.'];
 const add = (name, body) => out.push('', '='.repeat(78), name, '='.repeat(78), '', body.replace(/\r/g, '').trim());
 add('Silero VAD (assets/silero_vad_v5.onnx) - MIT', text('silero-vad'));
+add('WeSpeaker voxceleb_resnet34_LM (assets/voice_resnet34.onnx) - CC-BY-4.0', 'Speaker embedding model "voxceleb_resnet34_LM.onnx" by the WeSpeaker project (https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb2.\nSource: https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM\nLicensed under the Creative Commons Attribution 4.0 International License: https://creativecommons.org/licenses/by/4.0/legalcode\nChanges: none, only the file name. Provided as is, without warranties. The authors do not endorse OpenSkydive.');
 for (const [k, v] of Object.entries(lock)) {
   const dir = path.join(root, k);
   if (!k || v.dev || !fs.existsSync(dir)) continue;

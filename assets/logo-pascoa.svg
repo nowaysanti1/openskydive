@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OpenSkydive">
+  <defs>
+    <linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F3DDEB"/></linearGradient>
+    <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45BD8E"/><stop offset="1" stop-color="#8A63DE"/></linearGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF9CC4"/><stop offset="1" stop-color="#F0609C"/></linearGradient>
+    <linearGradient id="w" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="480"><stop offset="0" stop-color="#9050C4"/><stop offset="1" stop-color="#DB3F85"/></linearGradient>
+  </defs>
+  <g stroke="#A85C94" stroke-width="7"><path d="M196 150C150 104 134 34 164 14C198 2 232 66 238 142Z" fill="url(#e)"/><path d="M316 150C362 104 378 34 348 14C314 2 280 66 274 142Z" fill="url(#e)"/></g>
+  <g fill="#F59BC0"><path d="M202 126C174 92 162 48 174 36C192 34 214 80 220 122Z"/><path d="M310 126C338 92 350 48 338 36C320 34 298 80 292 122Z"/></g>
+  <g transform="translate(36 72) scale(.86)">
+  <g stroke="#9050C4" stroke-width="9" stroke-linecap="round">
+    <path d="M62 246 168 366M194 246 212 340M318 246 300 340M450 246 344 366"/>
+  </g>
+  <path d="M56 246C56 122 146 36 256 36S456 122 456 246Q388 206 322 246Q256 206 190 246Q124 206 56 246Z" fill="url(#c)"/>
+  <path d="M190 246C190 130 216 36 256 36S322 130 322 246Q256 206 190 246Z" fill="url(#m)"/>
+  <g stroke="url(#w)" stroke-width="28" stroke-linecap="round">
+    <path d="M168 376V404M212 350V430M256 318V462M300 350V430M344 376V404"/>
+  </g>
+  <path d="M80 160Q110 190 140 160T200 160T260 160T320 160T380 160T436 160" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#fff"><circle cx="166" cy="104" r="11"/><circle cx="256" cy="92" r="11"/><circle cx="346" cy="104" r="11"/></g>
+  </g>
+</svg>

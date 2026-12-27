@@ -4,6 +4,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $utf8)
 $stdout = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), $utf8)
 $stdout.AutoFlush = $true
+$stdout = [System.IO.TextWriter]::Synchronized($stdout) # as chamadas avisam de outra linha de execucao
 
 Add-Type -AssemblyName System.Speech
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -19,6 +20,8 @@ Add-Type -Namespace Sky -Name Keys -MemberDefinition '[DllImport("user32.dll")] 
 
 $windowsReady = $false
 function Use-Windows { if (-not $script:windowsReady) { Add-Type -Path (Join-Path $PSScriptRoot 'windows.cs'); $script:windowsReady = $true } }
+
+function Use-Pc { if (-not ('Sky.Pc' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'pc.cs') } }
 
 function Wait-WinRt($op, [Type]$type) {
   $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
@@ -70,6 +73,7 @@ while ($null -ne ($line = $stdin.ReadLine())) {
     $req = $line | ConvertFrom-Json
     $id = $req.id
     switch ($req.op) {
+      'calls' { if (-not ('Sky.Calls' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'calls.cs') }; $data = [Sky.Calls]::Watch([bool]$req.on, [int]$req.self, $stdout) }
       'voices' { $data = Get-VoiceList }
       'tts' { $data = ConvertTo-SpeechWav $req.text $req.voice ([double]$req.rate) }
       'apps' { $data = @(Get-StartApps | ForEach-Object { @{ name = $_.Name; id = $_.AppID } }) }
@@ -105,6 +109,30 @@ while ($null -ne ($line = $stdin.ReadLine())) {
             if ($e.NativeErrorCode -eq 1223) { $data = 'declined' } else { throw }
           }
         }
+      }
+      'volume' { Use-Pc; $data = [Sky.Pc]::Volume([int]$req.level, [int]$req.change, [int]$req.mute) }
+      'app-volume' { Use-Pc; $data = [Sky.Pc]::AppVolume([string[]]@($req.names), [int]$req.level, [int]$req.change, [int]$req.mute) }
+      'brightness' {
+        # Portateis: pelo Windows. Monitores externos: pelo proprio monitor, se ele deixar.
+        $screen = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Where-Object { $_.Active } | Select-Object -First 1
+        if ($screen) {
+          $data = [int]$screen.CurrentBrightness
+          if ([int]$req.level -ge 0) { $data = [int]$req.level } else { $data = [Math]::Max(0, [Math]::Min(100, $data + [int]$req.change)) }
+          if ([int]$req.level -ge 0 -or [int]$req.change -ne 0) { Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods | Where-Object { $_.Active } | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]0; Brightness = [byte]$data } | Out-Null }
+        } else { Use-Pc; $data = [Sky.Pc]::Brightness([int]$req.level, [int]$req.change) }
+      }
+      'status' { if (-not ('Sky.Status' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'status.cs') -ReferencedAssemblies System, System.Core }; $data = [Sky.Status]::Measure([Math]::Max(300, [Math]::Min(3000, [int]$req.ms))) }
+      'game' {
+        if (-not ('Sky.Game' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'game.cs') }
+        $data = if ($req.what -eq 'known') { ,@([Sky.Game]::Known()) } elseif ($req.what -eq 'mine') { [Sky.Game]::Mine([int]$req.root) } else { [Sky.Game]::Front() }
+      }
+      'lock' { Use-Pc; $data = [Sky.Pc]::Lock() }
+      'power' {
+        # Sem /f: os programas com trabalho por guardar podem travar o encerramento.
+        if ($req.action -eq 'sleep') { Use-Pc; $data = [Sky.Pc]::Suspend() }
+        elseif ($req.action -eq 'shutdown') { & "$env:SystemRoot\System32\shutdown.exe" /s /t 0; $data = $true }
+        elseif ($req.action -eq 'restart') { & "$env:SystemRoot\System32\shutdown.exe" /r /t 0; $data = $true }
+        else { throw 'pedido invalido' }
       }
       'kill' { Stop-Process -Id ([int]$req.pid) -Force; $data = $true }
       'gpus' {

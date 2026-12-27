@@ -26,9 +26,9 @@ function showTip(el, wait) {
   hideTip(); tipFor = el;
   tipTimer = setTimeout(() => {
     if (!el.isConnected) return;
-    const box = $('tip'), r = el.getBoundingClientRect();
+    const box = $('tip'), menu = el.closest('#pause-menu'), r = (menu || el).getBoundingClientRect(); // no menu da pausa fica por cima dele, sem tapar as opções
     box.textContent = t(el.dataset.tip); box.hidden = false;
-    const w = box.offsetWidth, h = box.offsetHeight, below = r.bottom + 8 + h < innerHeight;
+    const w = box.offsetWidth, h = box.offsetHeight, below = !menu && r.bottom + 8 + h < innerHeight;
     // Na tira de ícones, a dica sai para o lado; no resto fica por baixo ou por cima.
     const side = $('app').classList.contains('rail') && el.closest('#side');
     box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, side ? r.right + 10 : r.left + r.width / 2 - w / 2))}px`;
@@ -47,7 +47,7 @@ const narrow = matchMedia('(max-width: 760px)');
 let tongue = null, chatNow = null, chatList = [];
 function renderSide() {
   if (tongue !== config.language) { tongue = config.language; pluginResults.clear(); for (const id of ['mic-result', 'shortcut-result', 'chats-result', 'plugin-result', 'voice-error', 'memory-error']) $(id).textContent = ''; } // mensagens na língua antiga
-  labelTips();
+  renderGod(); renderKnown(); renderGaming(); renderFolders(); labelTips(); renderHelp();
   const name = config.userName || '';
   $('me-name').textContent = name || t('noName');
   $('initials').textContent = name.split(/[\s-]+/).filter((w) => !/^(da|de|do|das|dos|e)$/i.test(w)).map((w) => w[0]).filter((c, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
@@ -97,7 +97,7 @@ async function showChat(id) {
   const c = await sky.openChat(id);
   if (!c) return loadChats();
   $('log').replaceChildren(); reply = null;
-  for (const l of c.lines) addLine(l.kind === 'action' ? 'note' : l.kind, l.kind === 'action' ? t(`a_${l.name}`, l.label) : l.text);
+  for (const l of c.lines) { const p = addLine(l.kind === 'action' ? 'note' : l.kind, l.kind === 'action' ? t(`a_${l.name}`, l.label) : l.text); if (l.by) p.dataset.by = whoAnswered(l.by); }
   chatNow = id;
   tuck();
   await openTalk();

@@ -1,5 +1,5 @@
 'use strict';
-// O cursor próprio do OpenSkydive: trabalha sem ocupar o rato nem o teclado da pessoa. Tudo é procurado neste PC; o que está escrito no ecrã nunca segue para a IA.
+// O cursor próprio do OpenSkydive: trabalha sem ocupar o rato nem o teclado da pessoa. Nas definições, ela pode escolher que use antes o rato dela. Tudo é procurado neste PC; o que está escrito no ecrã nunca segue para a IA.
 const { norm } = require('./text');
 
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -14,17 +14,17 @@ const PLACE = {
   app: { type: 'string', description: 'Name of an open program, when the user names one' },
 };
 const controlDefinitions = [
-  { name: 'click', description: 'Click with your own pointer, by the words on the thing. It does not use the user\'s mouse, so they can keep working. If it cannot be found, numbers appear on screen and the user says one. Leave target and number out to click where your pointer is.',
+  { name: 'click', description: 'Click by the words on the thing. If it cannot be found, numbers appear on screen and the user says one. Leave target and number out to click where the pointer is.',
     parameters: obj({ target: { type: 'string', description: 'Words on the button, link or field, or a kind of thing such as "video", "link" or "button"' }, which: { type: 'integer', description: 'Position when there are several, e.g. 2 for "the second video"' }, number: { type: 'integer', description: 'A number shown on screen' }, button: { type: 'string', enum: ['left', 'right'] }, double: { type: 'boolean' }, ...PLACE }, []) },
   { name: 'show_numbers', description: 'Show a number on everything clickable, so the user can choose by number.', parameters: obj({ ...PLACE }, []) },
   { name: 'type_text', description: 'Type text in the chosen field. Never passwords, codes or card numbers. It does not press Enter.', parameters: obj({ text: { type: 'string' }, ...PLACE }, ['text']) },
   { name: 'press_key', description: 'Press a key or shortcut.', parameters: obj({ key: { type: 'string', enum: Object.keys(KEYS) }, times: { type: 'integer' }, ...PLACE }, ['key']) },
-  { name: 'move_mouse', description: 'Move your own pointer a little (small 40, normal 120, big 350 pixels).', parameters: obj({ direction: { type: 'string', enum: ['left', 'right', 'up', 'down'] }, pixels: { type: 'integer' }, ...PLACE }, ['direction']) },
+  { name: 'move_mouse', description: 'Move the pointer a little (small 40, normal 120, big 350 pixels).', parameters: obj({ direction: { type: 'string', enum: ['left', 'right', 'up', 'down'] }, pixels: { type: 'integer' }, ...PLACE }, ['direction']) },
   { name: 'scroll', description: 'Scroll the page.', parameters: obj({ direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: { type: 'string', enum: ['little', 'page', 'end'] }, ...PLACE }, ['direction']) },
 ];
 
 // Só com um pedido da própria pessoa: uma página lida na internet não pode mandar no rato.
-const ASKED = /clic|carreg|press|tecla|\bkey|escrev|type|write|dita|apag|delet|erase|copi|copy|\bcola|paste|corta|\bcut|selec|desc[ea]|sob[ea]|scroll|\brola|p[aá]gina|\bpage|\brato|mouse|esquerda|direita|\bleft|\bright|cima|baixo|\bup\b|\bdown|enter|\btab|n[uú]mero|number|\d|preenche|fill|envia|\bsend|desfaz|undo|refaz|guarda|save|procura|search|\babre|\bopen|escolh|choose|pick|tap|volta|back|atualiza|refresh|primeir|segund|terceir|first|second|third|\b(um|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
+const ASKED = /cli[cq]|carreg|press|tecla|\bkey|escrev|type|write|dita|apag|delet|erase|copi|copy|\bcola|paste|corta|\bcut|selec|desc[ea]|sob[ea]|scroll|\brola|p[aá]gina|\bpage|\brato|mouse|esquerda|direita|\bleft|\bright|cima|baixo|\bup\b|\bdown|enter|\btab|n[uú]mero|number|\d|preenche|fill|envia|\bsend|desfaz|undo|refaz|guarda|save|procura|search|\babre|\bopen|escolh|choose|pick|tap|volta|back|atualiza|refresh|primeir|segund|terceir|first|second|third|\b(um|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
 // Depois disto não há volta atrás, ou outras pessoas veem.
 const RISKY = /\b(envia\w*|send|publica\w*|post|partilha\w*|share|tweet|responder|reply|compra\w*|buy|pagar?|pagamento|pay\w*|checkout|encomend\w*|order|subscrev\w*|subscribe|apaga\w*|elimina\w*|delete|remove\w*|reciclagem|trash|esvazia\w*|empty|transfer\w*|confirma\w*|confirm|doar|donate|instala\w*|install|desinstala\w*|uninstall|format\w*)\b/;
 const SECRET_FIELD = /palavra ?passe|password|senha|\bpin\b|\bcvv\b|\bcvc\b|cartao|card number|numero do cartao|credit card|codigo de seguranca|security code|passcode|\biban\b/;
@@ -78,7 +78,7 @@ function findTargets(elements, target) {
 }
 
 const WEB_FRESH = 5 * 60_000; // durante este tempo, uma ordem sem sítio é para o Chrome do OpenSkydive
-function createControl({ helper, browser = null, confirmed, said, saidYes = () => false, waiting = () => false, findWindow = async () => null, ui, locate = async () => null, clipboard = () => {}, only = 0, own = [process.pid], stopKey = 0, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+function createControl({ helper, browser = null, confirmed, said, saidYes = () => false, waiting = () => false, pointer = () => 'own', findWindow = async () => null, ui, locate = async () => null, clipboard = () => {}, only = 0, own = [process.pid], stopKey = 0, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let mode = null; // null, 'own' (cursor próprio) ou 'real' (rato da pessoa)
   let numbers = null, round = 0; // round: uma ordem interrompida deixa de valer
   let webAt = 0, spot = null; // spot: onde está o cursor próprio
@@ -130,6 +130,32 @@ function createControl({ helper, browser = null, confirmed, said, saidYes = () =
     webAt = 0;
     return { win };
   }
+  // A pessoa escolheu, nas definições, que se use o rato dela: não se pergunta de cada vez. Enviar, comprar e apagar perguntam sempre, e o teclado dela também.
+  const borrow = () => pointer() === 'user';
+  // Pega no rato, faz e larga logo. Se a pessoa lhe mexer a meio, para. Devolve null se a janela não puder vir à frente.
+  async function hands(win, fn, front = true) {
+    live(win);
+    if (win.kind === 'web') await act(win, 'release', {});
+    mode = 'real'; ui.controlling('real');
+    await act(win, 'begin', { mouse: true, key: stopKey });
+    try {
+      const to = front ? await act(win, 'front', win.kind === 'web' ? { own, only: browser.pid, hwnd: 0, activate: true } : { own, only, hwnd: win.hwnd, activate: true }) : win;
+      live(win);
+      return to ? await fn(to) : null;
+    } finally {
+      if (win.round === round && mode === 'real') { mode = 'own'; ui.controlling('own'); await helper.call('begin', { mouse: false, key: stopKey }).catch(() => {}); }
+    }
+  }
+  // Leva o rato até lá e vê o que está mesmo por baixo antes de carregar: se entretanto passou a ser um botão de enviar, comprar ou apagar, não carrega.
+  const press = (win, el, x, y, { button, double }) => hands(win, async (to) => {
+    ui.avoid(x, y);
+    const at = { x, y, button, hwnd: to.hwnd, pid: to.pid };
+    await act(win, 'click', { ...at, move: true, count: 0 });
+    const under = button === 'left' ? await act(win, 'at', {}) : null;
+    if (under?.name && RISKY.test(norm(under.name)) && !RISKY.test(norm(`${el.name} ${el.alt || ''}`))) throw new Error('changed');
+    await act(win, 'click', { ...at, move: false, count: double ? 2 : 1 });
+    return true;
+  });
   // Último recurso: o rato e o teclado da pessoa, só depois de ela dizer que sim.
   async function real(win, key, what, fn) {
     if (!allow('real', key)) return fail('confirmreal', 'Not done yet: this program only accepts it with the user\'s real mouse or keyboard, which would interrupt them for a moment. Ask if you may use it. If they say yes, call the same tool again with the same values.', { phrase: what });
@@ -190,11 +216,13 @@ function createControl({ helper, browser = null, confirmed, said, saidYes = () =
       let to = { x: middle(el)[0], y: middle(el)[1] };
       if (el.i !== undefined) { to = await web(win, 'page', 'aim', el.i, el.name); if (to.error) return fail(to.error, FRIENDLY[to.error]); }
       clearNumbers();
+      if (borrow()) { const p = ui.toScreen({ x: win.sx + to.x, y: win.sy + to.y }); if (await press(win, el, p.x, p.y, { button, double })) { spot = null; return done(); } }
       await point(win, to.x, to.y, true);
       await web(win, 'clickAt', to.x, to.y, button, double ? 2 : 1);
       return done();
     }
     const [x, y] = middle(el);
+    if (borrow() && !el.off && await press(win, el, x, y, { button, double })) { spot = null; return done(); }
     await point(win, x, y, true);
     if (button === 'left' && el.i !== undefined) {
       const r = await act(win, 'invoke', { i: el.i, name: el.name, twice: double });
@@ -225,7 +253,8 @@ function createControl({ helper, browser = null, confirmed, said, saidYes = () =
       }
       if (!target) {
         // "clica aqui": onde está o cursor próprio; senão, onde a pessoa tem o rato.
-        const p = spot?.id === win.id ? spot : win.kind === 'app' ? ui.mouse() : null;
+        let p = !borrow() && spot?.id === win.id ? spot : win.kind === 'app' ? ui.mouse() : null;
+        if (borrow() && win.kind === 'web') { const m = ui.fromScreen(ui.mouse()), x = Math.round(m.x - win.sx), y = Math.round(m.y - win.sy); if (x >= 0 && y >= 0 && x < win.w && y < win.h) p = { x, y }; }
         if (!p) return fail('notarget', 'Ask the user what to click.');
         if (win.kind === 'web') return go({ name: (await web(win, 'page', 'at', p.x, p.y)).name, type: 'Point', x: p.x, y: p.y, w: 0, h: 0 }, false);
         const under = (await look(win)).filter((e) => p.x >= e.x && p.x < e.x + e.w && p.y >= e.y && p.y < e.y + e.h).sort((a, b) => a.w * a.h - b.w * b.h)[0];
@@ -320,6 +349,7 @@ function createControl({ helper, browser = null, confirmed, said, saidYes = () =
       const { stop, win } = await enter(at);
       if (stop) return stop;
       const n = Math.max(5, Math.min(1500, Math.trunc(pixels) || 120));
+      if (borrow()) { await hands(win, () => act(win, 'move', { dx: d[0] * n, dy: d[1] * n }), false); return { text: 'Moved the mouse', label: ' ' }; }
       const from = spot?.id === win.id ? spot : { x: win.x + win.w / 2, y: win.y + win.h / 2 };
       const keep = (v, a, size) => Math.round(Math.max(a + 2, Math.min(a + size - 3, v)));
       const x = keep(from.x + d[0] * n, win.x, win.w), y = keep(from.y + d[1] * n, win.y, win.h);
@@ -331,16 +361,17 @@ function createControl({ helper, browser = null, confirmed, said, saidYes = () =
       const { stop, win } = await enter(at);
       if (stop) return stop;
       clearNumbers();
-      const ok = { text: 'Scrolled', label: ' ' };
+      const ok = { text: 'Scrolled', label: ' ' }, n = { little: 2, page: 6, end: 60 }[amount] || 6;
+      const wheel = { notches: direction === 'up' || direction === 'right' ? n : -n, sideways: direction === 'left' || direction === 'right' };
+      if (borrow() && await hands(win, async (to) => { await act(win, 'scroll', { ...wheel, target: to }); return true; })) return ok;
       if (win.kind === 'web') {
         const k = { little: 0.3, page: 0.85, end: 1 }[amount] || 0.85;
         await web(win, 'page', 'scroll', { left: -k, right: k }[direction] || 0, { up: -k, down: k }[direction] || 0, amount === 'end');
         return ok;
       }
       if (await act(win, 'scroll-ui', { hwnd: win.hwnd, direction, amount }) === 'done') return ok;
-      const n = { little: 2, page: 6, end: 60 }[amount] || 6;
       return real(win, `scroll ${direction} ${amount}`, 'scroll', async () => {
-        await act(win, 'scroll', { notches: direction === 'up' || direction === 'right' ? n : -n, sideways: direction === 'left' || direction === 'right', target: win });
+        await act(win, 'scroll', { ...wheel, target: win });
         return ok;
       });
     },

@@ -14,7 +14,8 @@ const MODELS = {
   'qwen3.5:0.8b': { download: 1.23 * GB, memory: null },
 };
 const OPTIONS = { num_ctx: 4096, num_predict: 220, temperature: 0.4 };
-const KEEP = '15m';
+let KEEP = '15m'; // num jogo solta logo a memória
+const keep = (v) => { KEEP = v; };
 let child = null;
 
 function findExe() {
@@ -38,6 +39,13 @@ async function start() {
   throw new ApiError('localai', 'Ollama');
 }
 const used = new Set();
+// Durante um jogo: solta só os modelos que a app carregou. Devolve quais eram.
+async function release() {
+  const mine = []; for (const m of used) if (await loaded(m)) { mine.push(m); await fetch(`${BASE}/api/generate`, { method: 'POST', body: JSON.stringify({ model: m, keep_alive: 0 }), signal: AbortSignal.timeout(5000) }).then((r) => r.text()).catch(() => {}); }
+  const own = child; if (own) stop();
+  return mine;
+}
+const usedMemory = async () => { if (child) return 0; let n = 0; for (const m of used) n += await loaded(m); return n; }; // sendo filho da app, já conta com ela
 // Só desliga o Ollama se foi a app a ligá-lo; se já estava aberto, apenas liberta a memória do modelo.
 function stop() {
   if (!child) {
@@ -101,4 +109,4 @@ async function* chat(model, messages, signal) {
   await start();
   for await (const j of lines(await post('/api/chat', body(model, messages, true), signal))) if (j.message?.content) yield j.message.content;
 }
-module.exports = { MODELS, findExe, modelsDir, isInstalled, start, stop, pull, warm, measure, loaded, chat };
+module.exports = { keep, release, usedMemory, MODELS, findExe, modelsDir, isInstalled, start, stop, pull, warm, measure, loaded, chat };

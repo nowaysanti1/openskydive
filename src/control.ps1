@@ -29,6 +29,7 @@ while ($null -ne ($line = $stdin.ReadLine())) {
       'edit' { $data = @([Sky.Control]::Edit([string]$r.what)) }
       'scroll-ui' { $data = [Sky.Control]::ScrollUi([long]$r.hwnd, $r.direction, $r.amount) }
       'hold' { $data = [Sky.Control]::Hold([int]$r.pid, [int]$r.ms) }
+      'release' { [Sky.Control]::Release() }
       'last-tab' { $data = [Sky.Control]::LastTab([int]$r.pid) }
       'focus' { $data = [Sky.Control]::Focused() }
       'at' { $data = [Sky.Control]::At() }

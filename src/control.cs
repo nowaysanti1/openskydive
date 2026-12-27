@@ -187,6 +187,8 @@ namespace Sky {
       t.Priority = ThreadPriority.Highest; t.IsBackground = true; t.Start();
       return locked;
     }
+    // Deixa de o segurar atrás: a pessoa escolheu que se use o rato dela, e para isso tem de vir à frente.
+    public static void Release() { guard++; LockSetForegroundWindow(2); }
     // Mostra uma aba do Chrome do OpenSkydive sem o trazer para a frente. A aba nova é sempre a última.
     public static bool LastTab(int pid) {
       foreach (var w in Windows.List()) {
@@ -278,7 +280,7 @@ namespace Sky {
       bool right = (button == "right") != (GetSystemMetrics(23) != 0);
       for (int i = 0; i < count; i++) { Mouse(right ? 8u : 2u, 0); Mouse(right ? 0x10u : 4u, 0); Thread.Sleep(40); }
     }
-    public static void Move(int dx, int dy) { PT p; GetCursorPos(out p); Glide(Math.Max(0, p.x + dx), Math.Max(0, p.y + dy)); }
+    public static void Move(int dx, int dy) { PT p; GetCursorPos(out p); Glide(p.x + dx, p.y + dy); } // com vários ecrãs há posições negativas; o Windows não deixa sair deles
     public static void Scroll(int notches, bool sideways, Target t) {
       SameFront(t.hwnd, t.pid); PT p; GetCursorPos(out p);
       if (p.x < t.x || p.x >= t.x + t.w || p.y < t.y || p.y >= t.y + t.h) Glide(t.x + t.w / 2, t.y + t.h / 2);

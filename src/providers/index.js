@@ -12,7 +12,7 @@ const providers = {
   claudecode: require('./claudecode'),
   gemini: require('./gemini'),
   grok: createResponsesProvider({
-    base: 'https://api.grok.com/v1',
+    base: 'https://api.x.ai/v1',
     preferred: ['grok-4.7', 'grok-4.6', 'grok-4.5'],
     modelFilter: (id) => /^grok-/.test(id) && !/imagine|voice|image|video|multi-agent/.test(id),
   }),

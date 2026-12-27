@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { norm } = require('./text');
+const { writeAtomic } = require('./atomic'), { forgetIn } = require('./saves');
 
 const MAX = 200; // as mais antigas saem quando se passa disto
 const ID = /^[0-9a-f]{16}$/;
@@ -10,7 +11,7 @@ const ID = /^[0-9a-f]{16}$/;
 // As conversas ficam só neste PC, um ficheiro cada, cifradas com a conta do Windows.
 class Chats {
   constructor(dir, safeStorage) {
-    this.dir = path.join(dir, 'chats');
+    this.root = dir; this.dir = path.join(dir, 'chats');
     this.safe = safeStorage;
     this.all = new Map();
     let files = [];
@@ -37,9 +38,7 @@ class Chats {
   save(chat) {
     if (!this.safe.isEncryptionAvailable()) return; // nunca às claras no disco
     fs.mkdirSync(this.dir, { recursive: true });
-    const f = this.file(chat.id);
-    fs.writeFileSync(`${f}.tmp`, this.safe.encryptString(JSON.stringify(chat)));
-    fs.renameSync(`${f}.tmp`, f);
+    writeAtomic(this.file(chat.id), this.safe.encryptString(JSON.stringify(chat)));
   }
   sorted() { return [...this.all.values()].sort((a, b) => b.at - a.at); }
   list(query = '') {
@@ -52,7 +51,7 @@ class Chats {
     if (!c) return false;
     c.gone = true;
     this.all.delete(id);
-    fs.rmSync(this.file(id), { force: true });
+    fs.rmSync(this.file(id), { force: true }); forgetIn(this.root, path.join('chats', `${id}.dat`));
     return true;
   }
   clear() { for (const id of [...this.all.keys()]) this.remove(id); }

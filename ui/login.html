@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>OpenSkydive</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="login.css">
+</head>
+<body>
+<main>
+  <h1><img src="../assets/logo.svg" alt=""> OpenSkydive</h1>
+  <div id="alarm" role="alert" hidden><span data-t="lgAlarm"></span><button type="button" class="secondary" id="alarm-stop" data-t="lgStop"></button></div>
+  <section id="p-enter" hidden>
+    <h2 id="enter-title" data-t="lgEnterTitle"></h2>
+    <form id="enter">
+      <label for="email" data-t="lgEmail"></label>
+      <input id="email" type="email" autocomplete="off" spellcheck="false" maxlength="90">
+      <label for="password" data-t="lgPassword"></label>
+      <input id="password" type="password" autocomplete="off" maxlength="200">
+      <label class="check"><input type="checkbox" id="keep"><span><span data-t="lgAuto"></span><small id="keep-ready" data-t="lgAutoHint" hidden></small><small data-t="lgKeepHint"></small></span></label>
+      <div id="which" hidden><label for="auto-who" data-t="lgWhich"></label><select id="auto-who"></select></div>
+      <p class="result bad" id="error" role="alert"></p>
+      <button type="submit" class="primary" id="go" data-t="lgEnter"></button>
+    </form>
+    <div id="social">
+      <button type="button" class="secondary" data-provider="google" data-t="lgGoogle"></button>
+      <p class="hint" id="no-google" data-t="lgNoGoogle" hidden></p>
+      <button type="button" class="secondary" data-provider="github" data-t="lgGithub"></button>
+    </div>
+    <p class="links"><button type="button" class="link" data-go="create" data-t="lgCreate"></button><button type="button" class="link" data-go="recover" data-t="lgForgot"></button><button type="button" class="link" id="not-now" data-t="lgBack" hidden></button></p>
+  </section>
+  <section id="p-create" hidden>
+    <h2 data-t="lgCreateTitle"></h2>
+    <p class="hint" id="create-why"></p>
+    <div id="create-social">
+      <button type="button" class="secondary" data-provider="google" data-t="lgGoogle"></button>
+      <p class="hint" id="no-google2" data-t="lgNoGoogle" hidden></p>
+      <button type="button" class="secondary" data-provider="github" data-t="lgGithub"></button>
+      <p class="hint" data-t="lgOr"></p>
+    </div>
+    <form id="create">
+      <p class="hint" id="from" hidden></p>
+      <label for="c-name" data-t="lgName"></label><input id="c-name" autocomplete="off" spellcheck="false" maxlength="30">
+      <label for="c-email" data-t="lgEmail"></label><input id="c-email" type="email" autocomplete="off" spellcheck="false" maxlength="90">
+      <p class="hint" data-t="lgEmailHint"></p>
+      <div id="c-secret">
+        <label for="c-pass" data-t="lgPassword"></label><input id="c-pass" type="password" autocomplete="off" maxlength="200">
+        <label for="c-pass2" data-t="lgAgain"></label><input id="c-pass2" type="password" autocomplete="off" maxlength="200">
+        <p class="hint" data-t="lgPassHint"></p>
+      </div>
+      <label class="check" id="c-bring-row" hidden><input type="checkbox" id="c-bring"><span data-t="lgBring"></span></label>
+      <label class="check"><input type="checkbox" id="c-keep" checked><span><span data-t="lgAuto"></span><small data-t="lgKeepHint"></small></span></label>
+      <label class="check"><input type="checkbox" id="c-ok"><span data-t="lgUnderstood"></span></label>
+      <p class="result bad" id="error3" role="alert"></p>
+      <button type="submit" class="primary" id="go4" data-t="lgCreate"></button>
+    </form>
+    <p class="links"><button type="button" class="link" id="c-join" data-t="lgJoin" hidden></button><button type="button" class="link" id="c-back" data-go="enter" data-t="lgBack"></button></p>
+    <p class="hint" id="c-limits" data-t="lgLimits"></p>
+  </section>
+  <section id="p-recover" hidden>
+    <form id="recover">
+      <h2 data-t="lgRecover"></h2>
+      <p class="hint" data-t="lgRecoverHint"></p>
+      <label for="r-email" data-t="lgEmail"></label><input id="r-email" type="email" autocomplete="off" spellcheck="false" maxlength="90">
+      <label for="code" data-t="lgCode"></label><input id="code" autocomplete="off" spellcheck="false" maxlength="60" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX">
+      <label for="new1" data-t="lgNew"></label><input id="new1" type="password" autocomplete="off" maxlength="200">
+      <label for="new2" data-t="lgAgain"></label><input id="new2" type="password" autocomplete="off" maxlength="200">
+      <p class="result bad" id="error2" role="alert"></p>
+      <button type="submit" class="primary" id="go2" data-t="lgChange"></button>
+    </form>
+    <p class="links"><button type="button" class="link" data-go="enter" data-t="lgBack"></button></p>
+  </section>
+  <section id="p-wait" hidden>
+    <h2 id="wait-title"></h2>
+    <p id="wait-text" role="status"></p>
+    <output id="device" hidden></output>
+    <button type="button" class="primary" id="device-open" data-t="lgOpenGithub" hidden></button>
+    <button type="button" class="secondary" id="wait-stop" data-t="lgCancel"></button>
+  </section>
+  <section id="p-fresh" hidden>
+    <form id="fresh">
+      <h2 data-t="lgFresh"></h2>
+      <p class="hint" data-t="lgFreshHint"></p>
+      <output id="new-code" tabindex="-1"></output>
+      <button type="button" class="secondary" id="copy" data-t="lgCopy"></button>
+      <p class="hint" id="fresh-note"></p>
+      <label class="check"><input type="checkbox" id="saved"><span data-t="lgSaved"></span></label>
+      <button type="submit" class="primary" id="go3" data-t="lgContinue" disabled></button>
+    </form>
+  </section>
+</main>
+<script src="login-text.js"></script>
+<script src="login.js"></script>
+</body>
+</html>

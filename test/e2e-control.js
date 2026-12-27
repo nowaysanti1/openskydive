@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
   await js(`document.querySelector('[name=provider][value=groq]').click();document.getElementById('key').value='gsk_boa';document.getElementById('key-form').requestSubmit()`);
   await until('chave aceite', () => js(`document.getElementById('result').classList.contains('ok')`));
   await js(`document.getElementById('opt-screen-image').scrollIntoView({block:'center'})`); await sleep(250); await shot(w, 'c1-definicoes');
-  await js(`document.getElementById('continue').click()`);
+  for (let i = 0; i < 3; i++) { await js(`document.getElementById('continue').click()`); await new Promise((r) => setTimeout(r, 300)); } // os três passos da primeira abertura
 
   log('--- Chrome próprio');
   const eyes = new WinHelper();
@@ -156,4 +156,4 @@ app.whenReady().then(async () => {
   for (const p of [child.pid, pad]) if (p) try { execFileSync('taskkill', ['/PID', String(p), '/T', '/F'], { stdio: 'ignore' }); } catch {}
   chrome?.close(); await sleep(1800); site.close(); app.quit(); setTimeout(() => app.exit(code), 3000);
 });
-require('../src/main.js');
+require('./enter'); require('../src/main.js');

@@ -223,6 +223,20 @@ class Browser {
     await this.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }, s);
   }
   async shot() { return (await this.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 }, await this.session())).data; }
+  // Modo Gaming: guarda os endereços abertos e fecha. false: há texto por enviar nalguma página, por isso fica aberta.
+  async pack() {
+    if (!this.open) return [];
+    const { targetInfos } = await this.send('Target.getTargets'), urls = [];
+    for (const id of this.tabs) {
+      const t = targetInfos.find((x) => x.targetId === id); if (!t) continue;
+      const { sessionId } = await this.send('Target.attachToTarget', { targetId: id, flatten: true });
+      const r = await this.send('Runtime.evaluate', { returnByValue: true, expression: `[...document.querySelectorAll('input,textarea,[contenteditable=""],[contenteditable=true]')].some((e)=>e.isContentEditable?e.innerText.trim():/^(checkbox|radio)$/.test(e.type)?e.checked!==e.defaultChecked:!/^(hidden|submit|button)$/.test(e.type)&&e.value!==e.defaultValue&&e.value.trim())` }, sessionId);
+      if (r.result?.value !== false) return false;
+      if (/^https?:/.test(t.url)) urls.push(t.url);
+    }
+    this.close(); for (let i = 0; i < 40 && this.proc; i++) await new Promise((r) => setTimeout(r, 100)); // só acaba quando fechou mesmo, para se poder reabrir logo
+    return urls;
+  }
   close() { const p = this.proc; if (!p) return; this.send('Browser.close').catch(() => {}); setTimeout(() => { try { p.kill(); } catch {} }, 1500).unref(); }
 }
 module.exports = { Browser, findChrome };

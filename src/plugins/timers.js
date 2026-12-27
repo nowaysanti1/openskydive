@@ -8,8 +8,8 @@ const spoken = (s, en) => {
 };
 // Temporizadores e lembretes. Sobrevivem a fechar a app: os que passaram entretanto avisam ao abrir.
 class Timers {
-  constructor(dir, safeStorage, onDue, { now = Date.now, changed = () => {} } = {}) {
-    this.store = new Store(dir, 'timers', safeStorage, []);
+  constructor(dir, safeStorage, onDue, { now = Date.now, changed = () => {} } = {}, file = 'timers') {
+    this.store = new Store(dir, file, safeStorage, []);
     Object.assign(this, { onDue, now, changed, enabled: false, clock: null });
   }
   get list() { return this.store.data; }
@@ -38,7 +38,7 @@ class Timers {
     this.store.save(); this.changed(); this.arm();
     return t;
   }
-  cancel(id) { const n = this.list.length; this.store.data = this.list.filter((t) => t.id !== id); if (n !== this.list.length) { this.store.save(); this.changed(); this.arm(); } return n !== this.list.length; }
+  cancel(id) { const n = this.list.length; this.store.data = this.list.filter((t) => t.id !== id); if (n !== this.list.length) { this.store.forget(); this.changed(); this.arm(); } return n !== this.list.length; }
   stop() { clearTimeout(this.clock); }
 }
 module.exports = { Timers, spoken };

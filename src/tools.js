@@ -4,6 +4,11 @@ const { matchPhrase } = require('./wake');
 const { norm } = require('./text');
 const { createControl, controlDefinitions } = require('./control');
 const { groupOf } = require('./permissions');
+const { createPcControl, pcDefinitions } = require('./pccontrol');
+const { createPcStatus, statusDefinitions } = require('./pcstatus');
+const { gamingDefinitions, HANDS } = require('./gaming');
+const { translatorDefinitions } = require('./translator');
+const { createFiles, fileDefinitions } = require('./files');
 
 // Nomes em inglês e português da mesma app: o menu Iniciar só tem um deles.
 const ALIASES = [['notepad', 'bloco de notas'], ['calculator', 'calculadora'], ['settings', 'definicoes'], ['file explorer', 'explorador de ficheiros'], ['clock', 'relogio'], ['camera', 'camara'], ['photos', 'fotografias'], ['cmd', 'linha de comandos', 'command prompt', 'command line', 'consola']];
@@ -53,7 +58,7 @@ const definitions = [
     parameters: obj({ url: { type: 'string', description: 'Full http(s) address' }, browser: { type: 'string', enum: ['openskydive', 'default', 'chrome', 'edge', 'firefox', 'brave'] } }, ['url']) },
   { name: 'show_search_results', description: "Open search results on screen: Google, YouTube, Maps, or Spotify (for a song, put title and artist in the query; it shows the song but does not press play). Only when the user wants to see results on screen; to answer a question, use web search instead.",
     parameters: obj({ query: { type: 'string' }, site: { type: 'string', enum: ['google', 'youtube', 'maps', 'spotify'] } }) },
-  { name: 'media_control', description: 'Control volume and media playback on the PC. For volume_up and volume_down each step is 2%.',
+  { name: 'media_control', description: 'Play, pause or change the song playing on the PC. For volume prefer set_volume.',
     parameters: obj({ action: { type: 'string', enum: Object.keys(VK) }, steps: { type: 'integer', description: '1 to 50. Use 1 except for volume.' } }, ['action']) },
   { name: 'current_time', description: 'Get the current local date and time on the PC.', parameters: obj({}) },
 ];
@@ -67,7 +72,9 @@ const memoryDefinitions = [
 const ASK = {
   open_app: ['abrir {0}', 'open {0}'], open_website: ['abrir {0}', 'open {0}'], show_search_results: ['mostrar resultados de {0}', 'show results for {0}'], play_youtube: ['abrir no YouTube {0}', 'open {0} on YouTube'],
   close_app: ['fechar {0}', 'close {0}'], minimize_app: ['minimizar {0}', 'minimize {0}'], click: ['clicar em {0}', 'click {0}'], type_text: ['escrever {0}', 'type {0}'], press_key: ['carregar em {0}', 'press {0}'],
+  find_files: ['procurar nos teus ficheiros', 'search your files'], open_file: ['abrir o ficheiro {0}', 'open the file {0}'], summarize_file: ['ler e resumir o ficheiro {0}', 'read and summarize the file {0}'], move_file: ['mover o ficheiro {0}', 'move the file {0}'], trash_file: ['mandar para a Reciclagem o ficheiro {0}', 'send to the Recycle Bin the file {0}'],
   scroll: ['rolar a página', 'scroll the page'], move_mouse: ['mexer o cursor', 'move the pointer'], show_numbers: ['pôr números no ecrã', 'show numbers on screen'], media_control: ['mudar o som ou a música', 'change the sound or music'],
+  set_volume: ['mudar o volume', 'change the volume'], brightness: ['mudar o brilho', 'change the brightness'], take_screenshot: ['tirar uma captura do ecrã', 'take a screenshot'], lock_pc: ['bloquear o PC', 'lock the PC'], reminder: ['mexer nos teus lembretes: {0}', 'change your reminders: {0}'],
   remember: ['guardar na memória: {0}', 'save to memory: {0}'], set_user_name: ['guardar o teu nome, {0}', 'save your name, {0}'],
 };
 const YES = /(^|[^\p{L}])(sim|yes|yeah|yep|claro|confirmo|confirm|pode ser|podes|força|force|ok|okay|isso|certo|exato|correct|sure|go ahead|muda|fecha|do it)(?![\p{L}])/iu;
@@ -85,7 +92,7 @@ function matchWindows(windows, app, query) {
   return list.filter((w) => names.has(norm(w.process)) || (w.process.toLowerCase() === 'applicationframehost' && names.has(norm(w.title))));
 }
 
-function createTools({ controlDeps, helper, openExternal, onAction, setWake, memory, elevate, announce = () => {}, nameChanged = () => {}, permissions = () => ({}), makePlugins = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+function createTools({ controlDeps, helper, openExternal, onAction, setWake, memory, elevate, announce = () => {}, nameChanged = () => {}, permissions = () => ({}), makePlugins = null, shot = null, gaming = null, fileDeps = null, translator = null, language = () => 'pt', later, failed, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let apps = null, turn = 0, said = '', declined = -1;
   const pending = {}, grants = new Map(); // grants: um sim às Permissões vale até a ação ficar feita
   // Só conta como confirmado se o "sim" vier numa fala seguinte à pergunta.
@@ -124,8 +131,19 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
     } }) : null;
   const plugins = makePlugins?.({ confirmed, control: () => control, helper }) || null;
   const site = (s) => !plugins || !['spotify', 'youtube'].includes(s) || plugins.on(s);
+  // Os processos de um programa, para lhe mudar só a ele o som.
+  async function processesOf(name) {
+    const { app, windows } = await lookup(name), open = await windows(), label = app?.name || open[0]?.title || name;
+    const own = open.map((w) => w.process).filter((p) => !PROTECTED.has(p.toLowerCase())), exe = /([^\\]+)\.exe$/i.exec(app?.id || '')?.[1], plain = norm(app?.name || name).replace(/ /g, '');
+    return { label, names: [...new Set([...own, exe, /^[a-z0-9]{3,}$/.test(plain) ? plain : null].filter(Boolean))] };
+  }
+  const pc = createPcControl({ helper, confirmed, processesOf, shot, ...(later ? { later } : {}), ...(failed ? { failed } : {}) });
+  const files = fileDeps ? createFiles({ ...fileDeps, confirmed }) : null;
   const impl = {
+    ...pc.impl, ...files?.impl, ...createPcStatus({ helper }),
     ...control?.impl,
+    async translator_mode({ on }) { return translator.set(on === true); },
+    async gaming_mode({ on }) { return gaming.set(on === true); },
     async open_app({ name, how = 'front' }) {
       control?.usedApp();
       const { app, windows } = await lookup(String(name));
@@ -137,6 +155,7 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
         return { text: `${label} was already open; minimized it`, label, action: 'minimize_app' };
       }
       if (open.length) { await act(open[0], 'show'); return { text: `${label} was already open; brought it to the front`, label }; }
+      const like = !app && files ? await files.suggest(String(name)).catch(() => null) : null; if (like) return like;
       if (!app) return { error: true, code: 'notfound', text: `Not found. Installed apps: ${apps.map((a) => a.name).join('; ')}` };
       if (how !== 'minimized') {
         spawn('explorer.exe', [`shell:AppsFolder\\${app.id}`], { detached: true, stdio: 'ignore' }).unref();
@@ -186,7 +205,7 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
       return { text: `The wake phrase is now "${wake.phrase}"`, label: wake.phrase };
     },
     async set_user_name({ name }) {
-      const saved = name ? memory.setName(name) : null;
+      const saved = name ? memory.setName(name, /trata-me por|call me/i.test(said) && said.includes(name)) : null;
       if (!saved) return { error: true, code: 'badname', text: 'That does not look like a name. Ask the user to repeat it.' };
       nameChanged();
       return { text: `Saved. From now on call the user ${saved}.`, label: saved };
@@ -233,10 +252,10 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
     },
     async current_time() { return { text: new Date().toString() }; },
   };
-  const grantKey = (name, i) => `${name}:${norm(String(i.name ?? i.url ?? i.query ?? i.target ?? i.number ?? i.text ?? i.key ?? i.action ?? i.fact ?? i.direction ?? ''))}`;
+  const grantKey = (name, i) => `${name}:${norm(String(i.id ?? i.name ?? i.url ?? i.query ?? i.target ?? i.number ?? i.text ?? i.key ?? i.action ?? i.fact ?? i.direction ?? [i.app, i.level, i.change, i.mute].filter((v) => v !== undefined).join(' ')))}`;
   function policy(name, input) {
     const group = groupOf(name), level = group && permissions()[group];
-    if (!level || level === 'auto') return null;
+    if (!level || level === 'auto' || (level === 'ask' && name === 'power')) return null; // desligar já pergunta sempre
     if (level === 'never') return { error: true, code: 'forbidden', text: 'The user turned this off in Settings > Permissions. Do not do it another way; tell them where to change it.' };
     const k = grantKey(name, input), g = grants.get(k);
     if (g !== undefined && turn - g <= 2 && !NO.test(said)) return null;
@@ -246,14 +265,19 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
     const [pt, en] = (ASK[name] || ['fazer isto', 'do this']).map((s) => s.replace('{0}', () => what || (s.startsWith('clicar') ? 'onde está o cursor' : s.startsWith('click') ? 'where the pointer is' : '')));
     return { error: true, code: 'confirmdo', say: { pt: `Posso ${pt}?`, en: `May I ${en}?` }, text: `Not done yet: the user wants to be asked first. Ask: "May I ${en}?" If they say yes, call the same tool again with the same values.` };
   }
-  async function runTool(name, input) {
+  let running = 0;
+  async function runTool(name, input, ctx = {}) {
+    running++;
     try {
       input ||= {};
       const plugin = plugins?.handles(name);
+      if (gaming?.on && HANDS.has(name)) return { error: true, code: 'gaming', text: 'Refused: gaming mode is on, so keys, mouse and anything over the game are off. Tell the user in a few words.', say: { pt: 'Durante o jogo não uso teclas nem o rato.', en: "I don't use keys or the mouse while you play." } };
       if (!plugin && !Object.hasOwn(impl, name)) throw new Error(`Unknown tool ${name}`);
       const stop = policy(name, input);
       if (stop) return stop;
-      let r = await (plugin ? plugins.run(name, input) : impl[name](input));
+      let r = await (plugin ? plugins.run(name, input) : impl[name](input, { lang: language(), ...ctx }));
+      if (/^(?:show_search_results|play_youtube|open_website|show_numbers)$/.test(name)) files?.stale(); // "abre o segundo" passa a ser outra coisa
+      if (r?.again && grants.has(grantKey(name, input))) grants.set(grantKey(name, r.again.input), turn);
       if (name === 'play_youtube' && !r) { // sem Chrome: os resultados, no browser da pessoa
         await openExternal(`https://www.youtube.com/results?search_query=${encodeURIComponent(input.query)}`);
         r = { text: 'Opened the YouTube results page in their browser; they choose the video.', label: String(input.query), action: 'show_search_results' };
@@ -262,20 +286,21 @@ function createTools({ controlDeps, helper, openExternal, onAction, setWake, mem
       if (!(r.error && /^(confirm|hung)/.test(r.code || ''))) grants.delete(grantKey(name, input)); else if (grants.has(grantKey(name, input))) grants.set(grantKey(name, input), turn);
       if (r.label) onAction({ name: r.action || name, label: r.label });
       return r;
-    } catch (e) { return { error: true, text: e.message }; }
+    } catch (e) { return { error: true, text: e.message, ...(e.code === 'network' ? { code: 'network' } : {}) }; } finally { running--; }
   }
   return {
+    get working() { return running > 0; },
     // Muda com os plugins ligados e com as Permissões: a IA só vê o que pode usar.
     get definitions() {
       const off = permissions();
-      const base = [...definitions, ...(control ? controlDefinitions : [])].map((d) => {
+      const base = [...definitions, ...statusDefinitions, ...(gaming ? gamingDefinitions : []), ...(translator ? translatorDefinitions : []), ...(files ? fileDefinitions : []), ...pcDefinitions.filter((d) => shot || d.name !== 'take_screenshot'), ...(control ? controlDefinitions : [])].map((d) => {
         if (d.name !== 'show_search_results' || (site('spotify') && site('youtube'))) return d;
         return { ...d, parameters: { ...d.parameters, properties: { ...d.parameters.properties, site: { type: 'string', enum: d.parameters.properties.site.enum.filter(site) } } } };
       });
       return [...base, ...(plugins?.definitions || [])].filter((d) => off[groupOf(d.name)] !== 'never');
     },
-    control, plugins,
-    endTurn: () => control?.end(), cancel: (all) => control?.stop(all),
+    control, plugins, files,
+    endTurn: () => control?.end(), cancel: (all) => { if (all && pc.stop()) onAction({ name: 'power_cancel', label: ' ' }); return control?.stop(all); },
     memoryDefinitions, runTool, beginTurn(text) { turn++; said = String(text); if (NO.test(said)) { control?.revoke(); grants.clear(); } for (const [k, t] of grants) if (turn - t > 2) grants.delete(k); }, pending,
   };
 }
